@@ -114,6 +114,20 @@ private:
 
     CGUIScrollPane* m_pCanvas;
 
+    // Zenvix: ecran de incarcare cand clientul e pornit din launcher (mtasa://), fara meniul principal
+    void             ZenvixUpdateLoading();
+    bool             m_bZxDirect = false;
+    bool             m_bZxWasIngame = false;
+    unsigned long    m_ulZxStart = 0;
+    unsigned long    m_ulZxIdleSince = 0;
+    float            m_fZxProgress = 0.f;
+    CVector2D        m_ZxScreen;
+    CGUIStaticImage* m_pZxLoading = nullptr;
+    CGUIStaticImage* m_pZxLegal = nullptr;
+    CGUIStaticImage* m_pZxBarBg = nullptr;
+    CGUIStaticImage* m_pZxBarFg = nullptr;
+    CGUILabel*       m_pZxBuild = nullptr;
+
     std::deque<sMenuItem*> m_menuItems;
     std::set<sMenuItem*>   m_unhoveredItems;
     sMenuItem*             m_pDisconnect;

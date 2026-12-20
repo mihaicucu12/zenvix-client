@@ -153,7 +153,11 @@ bool CConnectManager::Connect(const char* szHost, unsigned short usPort, const c
     SString strBuffer(_("Connecting to %s:%u ..."), m_strHost.c_str(), m_usPort);
     if (m_bReconnect)
         strBuffer = SString(_("Reconnecting to %s:%u ..."), m_strHost.c_str(), m_usPort);
-    CCore::GetSingleton().ShowMessageBox(_("CONNECTING"), strBuffer, MB_BUTTON_CANCEL | MB_ICON_INFO, m_pOnCancelClick);
+    // Zenvix: cand jocul porneste din launcher, ecranul de incarcare inlocuieste fereastra "Connecting"
+    const char* szZxArgs = CCore::GetSingleton().GetCommandLineArgs();
+    bool        bZxDirect = szZxArgs && strnicmp(szZxArgs, "mtasa://", 8) == 0 && !CCore::GetSingleton().IsConnected();
+    if (!bZxDirect)
+        CCore::GetSingleton().ShowMessageBox(_("CONNECTING"), strBuffer, MB_BUTTON_CANCEL | MB_ICON_INFO, m_pOnCancelClick);
     WriteDebugEvent(SString("Connecting to %s:%u ...", m_strHost.c_str(), m_usPort));
 
     return true;

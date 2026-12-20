@@ -127,6 +127,44 @@ CMainMenu::CMainMenu(CGUI* pManager)
     m_pFiller->MoveToBack();
     m_pFiller->SetSize(CVector2D(ScreenSize.fX, iBackgroundY), false);
 
+    // Zenvix: pornit din launcher (mtasa://...) => ecran de incarcare in loc de meniu
+    {
+        const char* szArgs = CCore::GetSingleton().GetCommandLineArgs();
+        m_bZxDirect = szArgs && strnicmp(szArgs, "mtasa://", 8) == 0;
+        m_ZxScreen = ScreenSize;
+        if (m_bZxDirect)
+        {
+            m_ulZxStart = GetTickCount32();
+            auto makeImg = [&](const char* file) {
+                CGUIStaticImage* img = reinterpret_cast<CGUIStaticImage*>(pManager->CreateStaticImage());
+                img->LoadFromFile(file);
+                img->SetPosition(CVector2D(0, 0), false);
+                img->SetSize(ScreenSize, false);
+                img->SetZOrderingEnabled(false);
+                img->SetAlwaysOnTop(true);
+                img->SetVisible(false);
+                return img;
+            };
+            m_pZxLoading = makeImg("cgui\\images\\zenvix_loading.png");
+            m_pZxLegal = makeImg("cgui\\images\\zenvix_legal.png");
+            float bw = ScreenSize.fX * 0.16f, bx = ScreenSize.fX - bw - ScreenSize.fX * 0.021f, by = ScreenSize.fY * 0.935f;
+            m_pZxBarBg = makeImg("cgui\\images\\zenvix_bar_bg.png");
+            m_pZxBarBg->SetPosition(CVector2D(bx, by), false);
+            m_pZxBarBg->SetSize(CVector2D(bw, 6), false);
+            m_pZxBarFg = makeImg("cgui\\images\\zenvix_bar_fg.png");
+            m_pZxBarFg->SetPosition(CVector2D(bx, by), false);
+            m_pZxBarFg->SetSize(CVector2D(1, 6), false);
+            m_pZxBuild = reinterpret_cast<CGUILabel*>(pManager->CreateLabel(SString("ZENVIX RPG Client  build %s", __DATE__)));
+            m_pZxBuild->SetFont("default-bold-small");
+            m_pZxBuild->SetTextColor(150, 165, 195);
+            m_pZxBuild->SetHorizontalAlign(CGUI_ALIGN_RIGHT);
+            m_pZxBuild->SetSize(CVector2D(bw + 100, 20), false);
+            m_pZxBuild->SetPosition(CVector2D(bx - 100, by + 12), false);
+            m_pZxBuild->SetAlwaysOnTop(true);
+            m_pZxBuild->SetVisible(false);
+        }
+    }
+
     // Background image
     m_pBackground = reinterpret_cast<CGUIStaticImage*>(pManager->CreateStaticImage());
     m_pBackground->LoadFromFile(CORE_MTA_STATIC_BG);
@@ -468,6 +506,7 @@ void CMainMenu::Update()
     SystemState::Enum systemState = pGame->GetSystemState();
 
     m_Credits.Update();
+    ZenvixUpdateLoading();
     m_Settings.Update();
 
     unsigned long ulCurrentTick = GetTickCount32();
@@ -1312,4 +1351,86 @@ void CMainMenu::WantsToDisconnectCallBack(void* pData, uint uiButton)
                 break;
         }
     }
+}
+
+
+//////////////////////////////////////////////////////////
+//
+// Zenvix: ecranul de incarcare (logo, apoi textul legal, bara de progres)
+// Apare cat timp clientul pornit din launcher se conecteaza; meniul principal nu se mai vede.
+// Daca jucatorul iese de pe server (sau e dat afara), jocul se inchide si se intoarce in launcher.
+//
+//////////////////////////////////////////////////////////
+void CMainMenu::ZenvixUpdateLoading()
+{
+    if (!m_bZxDirect && !m_bZxWasIngame)
+        return;
+
+    if (m_bIsIngame)
+    {
+        if (!m_bZxWasIngame && m_pZxLoading)
+        {
+            m_pZxLoading->SetVisible(false);
+            m_pZxLegal->SetVisible(false);
+            m_pZxBarBg->SetVisible(false);
+            m_pZxBarFg->SetVisible(false);
+            m_pZxBuild->SetVisible(false);
+            m_pCanvas->SetVisible(true);
+        }
+        m_bZxWasIngame = true;
+        m_bZxDirect = false;
+        return;
+    }
+
+    // a fost in joc si acum nu mai e: inapoi in launcher
+    if (m_bZxWasIngame)
+    {
+        m_bZxWasIngame = false;
+        CCommands::GetSingleton().Execute("exit", "");
+        return;
+    }
+
+    // inca se conecteaza / descarca
+    unsigned long now = GetTickCount32();
+    unsigned long elapsed = now - m_ulZxStart;
+    CConnectManager* pConnect = CCore::GetSingleton().GetConnectManager();
+    bool busy = (pConnect && pConnect->IsConnecting()) || CCore::GetSingleton().IsConnected() || elapsed < 6000;
+    if (!busy)
+    {
+        if (!m_ulZxIdleSince)
+            m_ulZxIdleSince = now;
+        else if (now - m_ulZxIdleSince > 2500)
+        {
+            // conectarea a esuat: aratam meniul normal (JOACA), ca sa poata incerca din nou
+            m_bZxDirect = false;
+            m_pZxLoading->SetVisible(false);
+            m_pZxLegal->SetVisible(false);
+            m_pZxBarBg->SetVisible(false);
+            m_pZxBarFg->SetVisible(false);
+            m_pZxBuild->SetVisible(false);
+            m_pCanvas->SetVisible(true);
+            return;
+        }
+    }
+    else
+        m_ulZxIdleSince = 0;
+
+    bool legal = elapsed > 3500;
+    m_pZxLoading->SetVisible(!legal);
+    m_pZxLegal->SetVisible(legal);
+    m_pZxBarBg->SetVisible(true);
+    m_pZxBarFg->SetVisible(true);
+    m_pZxBuild->SetVisible(true);
+    m_pZxLoading->BringToFront();
+    m_pZxLegal->BringToFront();
+    m_pZxBarBg->BringToFront();
+    m_pZxBarFg->BringToFront();
+    m_pZxBuild->BringToFront();
+    m_pCanvas->SetVisible(false);
+
+    // bara: creste repede la inceput, apoi tot mai incet (pana intra in joc)
+    float target = 1.f - expf(-(float)elapsed / 9000.f);
+    m_fZxProgress += (target * 0.97f - m_fZxProgress) * 0.15f;
+    float bw = m_ZxScreen.fX * 0.16f;
+    m_pZxBarFg->SetSize(CVector2D(std::max(1.f, bw * m_fZxProgress), 6), false);
 }

@@ -26,6 +26,8 @@ public:
 
     bool Abort();
 
+    bool IsConnecting() const noexcept { return m_bIsConnecting || m_bIsDetectingVersion; }
+
     bool WasQuickConnect() const noexcept { return m_quickConnect; }
 
     void DoPulse();
