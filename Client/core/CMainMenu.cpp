@@ -319,7 +319,7 @@ CMainMenu::CMainMenu(CGUI* pManager)
     if (CXMLNode* pOldNode = pConfig->FindSubNode(CONFIG_NODE_SERVER_INT))
         pConfig->DeleteSubNode(pOldNode);
 
-#ifdef CI_BUILD
+#if defined(CI_BUILD) && defined(ZENVIX_SHOW_TEST_BANNER)  // Zenvix: fara banda rosie de test
     // Add feature branch alert
     m_pFeatureBranchAlertTexture.reset(reinterpret_cast<CGUITexture*>(m_pManager->CreateTexture()));
     std::int32_t buffer = 0xFFFF0000;
@@ -1157,6 +1157,9 @@ void CMainMenu::SetNewsHeadline(int iIndex, const SString& strHeadline, const SS
 {
     if (iIndex < 0 || iIndex > 2)
         return;
+
+    // Zenvix: nu afisam stirile MTA in meniu
+    return;
 
     m_pLatestNews->SetVisible(true);
 

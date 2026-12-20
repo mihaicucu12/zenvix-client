@@ -1,0 +1,5 @@
+Server Zenvix (Windows 64-bit)
+
+Porneste "MTA Server64.exe".
+Resursele tale le pui in mods\deathmatch\resources, setarile in mods\deathmatch\mtaserver.conf.
+Acest server merge doar cu clientul Zenvix din acelasi build.

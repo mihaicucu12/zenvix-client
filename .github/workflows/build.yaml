@@ -11,7 +11,7 @@ jobs:
   windows:
     strategy:
       matrix:
-        platform: [win32]   # Zenvix: doar clientul de Windows
+        platform: [win32, x64]   # Zenvix: win32 = clientul, x64 = serverul
     name: windows-${{ matrix.platform }}
     runs-on: windows-2025-vs2026
     steps:
@@ -54,19 +54,28 @@ jobs:
           name: ZenvixClient-${{ matrix.platform }}
           path: InstallFiles/
 
-      # Zenvix: arhiva cu clientul, publicata la Releases (descarcabila de oricine)
+      # Zenvix: arhivele publicate la Releases (descarcabile de oricine)
       - name: Zip client
+        if: matrix.platform == 'win32'
         run: |
           Copy-Item zenvix/CITESTE.txt InstallFiles/
           Compress-Archive -Path InstallFiles/* -DestinationPath ZenvixClient-${{ github.run_number }}.zip
         shell: powershell
 
+      - name: Zip server
+        if: matrix.platform == 'x64'
+        run: |
+          Copy-Item zenvix/SERVER-CITESTE.txt InstallFiles/server/
+          Compress-Archive -Path InstallFiles/server/* -DestinationPath ZenvixServer-${{ github.run_number }}.zip
+        shell: powershell
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Zenvix Client ${{ github.run_number }}
+          name: Zenvix ${{ github.run_number }}
           body: |
-            Clientul Zenvix RPG (fork MTA:SA). Dezarhiveaza in C:\ZenvixRPG si porneste "Multi Theft Auto.exe".
+            ZenvixClient-*.zip = clientul (se instaleaza automat cu Zenvix Launcher).
+            ZenvixServer-*.zip = serverul Zenvix (Windows 64-bit), compatibil cu acest client.
             Cod sursa: https://github.com/${{ github.repository }} (GPLv3, bazat pe multitheftauto/mtasa-blue).
-          files: ZenvixClient-${{ github.run_number }}.zip
+          files: Zenvix*-${{ github.run_number }}.zip
           make_latest: true
