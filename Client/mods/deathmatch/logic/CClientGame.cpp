@@ -2248,19 +2248,11 @@ bool CClientGame::KeyStrokeHandler(const SString& strKey, bool bState, bool bIsC
             bAllow = m_pRootEntity->CallEvent("onClientKey", Arguments, false);
             if (bState == true)
             {
-                if (bAllow == false && strKey == "escape")
-                {
-                    if (m_bLastKeyWasEscapeCancelled)
-                    {
-                        // Escape cannot be skipped twice
-                        bAllow = true;
-                        m_bLastKeyWasEscapeCancelled = false;
-                    }
-                    else
-                        m_bLastKeyWasEscapeCancelled = true;
-                }
-                else
-                    m_bLastKeyWasEscapeCancelled = false;
+                // Zenvix: serverul are meniul lui de pauza pe Esc, deci scripturile pot anula Esc oricand.
+                // Shift + Esc deschide mereu meniul MTA (ca jucatorul sa nu ramana blocat).
+                if (strKey == "escape" && (GetKeyState(VK_SHIFT) & 0x8000))
+                    bAllow = true;
+                m_bLastKeyWasEscapeCancelled = (bAllow == false && strKey == "escape");
             }
             return bAllow;
         }
