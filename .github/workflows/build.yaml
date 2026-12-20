@@ -57,7 +57,7 @@ jobs:
       # Zenvix: arhiva cu clientul, publicata la Releases (descarcabila de oricine)
       - name: Zip client
         run: |
-          Copy-Item zenvix/ZenvixClient-instalare.reg InstallFiles/
+          Copy-Item zenvix/CITESTE.txt InstallFiles/
           Compress-Archive -Path InstallFiles/* -DestinationPath ZenvixClient-${{ github.run_number }}.zip
         shell: powershell
 

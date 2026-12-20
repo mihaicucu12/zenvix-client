@@ -1,0 +1,7 @@
+Zenvix Client
+
+Nu porni direct Zenvix.exe din arhiva.
+Instaleaza si porneste jocul cu Zenvix Launcher: el descarca clientul, face setarile si te conecteaza.
+
+Cod sursa (GPLv3, bazat pe Multi Theft Auto: https://github.com/multitheftauto/mtasa-blue):
+https://github.com/mihaicucu12/zenvix-client
