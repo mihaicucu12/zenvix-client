@@ -1755,7 +1755,8 @@ SString CInstallManager::_ProcessLangFileChecks()
 //////////////////////////////////////////////////////////
 SString CInstallManager::_ProcessServiceChecks()
 {
-#if MTASA_VERSION_TYPE != VERSION_TYPE_CUSTOM
+    // Zenvix: nu mai cerem drepturi de administrator la fiecare pornire pentru serviciul MTA
+#if 0
     if (!CheckService(CHECK_SERVICE_PRE_GAME))
     {
         if (!IsNativeArm64Host() && !IsUserAdmin())
