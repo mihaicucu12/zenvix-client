@@ -60,6 +60,9 @@ jobs:
         run: |
           Copy-Item zenvix/CITESTE.txt InstallFiles/
           Compress-Archive -Path InstallFiles/* -DestinationPath ZenvixClient-${{ github.run_number }}.zip
+          # nume fixe, ca launcherul sa le gaseasca fara API-ul GitHub (fara limita de cereri)
+          Copy-Item ZenvixClient-${{ github.run_number }}.zip ZenvixClient.zip
+          Set-Content -Path version.txt -Value "build-${{ github.run_number }}" -NoNewline
         shell: powershell
 
       - name: Zip server
@@ -77,5 +80,8 @@ jobs:
             ZenvixClient-*.zip = clientul (se instaleaza automat cu Zenvix Launcher).
             ZenvixServer-*.zip = serverul Zenvix (Windows 64-bit), compatibil cu acest client.
             Cod sursa: https://github.com/${{ github.repository }} (GPLv3, bazat pe multitheftauto/mtasa-blue).
-          files: Zenvix*-${{ github.run_number }}.zip
+          files: |
+            Zenvix*-${{ github.run_number }}.zip
+            ZenvixClient.zip
+            version.txt
           make_latest: true
