@@ -348,6 +348,8 @@ void CClientVariables::LoadDefaults()
     DEFAULT("heat_haze", 1);                                                // Enable heat haze
     DEFAULT("tyre_smoke_enabled", 1);                                       // Enable tyre smoke
     DEFAULT("high_detail_vehicles", 0);                                     // Disable rendering high detail vehicles all the time
+    DEFAULT("zenvix_look", "");                                             // Zenvix: stilul imaginii ales in launcher sau in meniul de pauza
+    DEFAULT("zenvix_sky", "");                                              // Zenvix: cer realist (1 / 0, gol = neales)
     DEFAULT("high_detail_peds", 0);                                         // Disable rendering high detail peds all the time
     DEFAULT("blur", 1);                                                     // Enable blur
     DEFAULT("corona_reflections", 0);                                       // Disable corona rain reflections

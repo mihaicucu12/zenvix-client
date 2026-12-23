@@ -2492,7 +2492,10 @@ std::shared_ptr<CDiscordInterface> CCore::GetDiscord()
 SString CCore::ZenvixGetSettings()
 {
     CMainMenu* pMenu = m_pLocalGUI ? m_pLocalGUI->GetMainMenu() : nullptr;
-    return pMenu ? SString(pMenu->GetSettingsWindow()->ZenvixGet()) : SString("{}");
+    SString strResult = "{}";
+    if (pMenu)
+        strResult = pMenu->GetSettingsWindow()->ZenvixGet();
+    return strResult;
 }
 
 int CCore::ZenvixSetSetting(const SString& strKey, const SString& strValue)

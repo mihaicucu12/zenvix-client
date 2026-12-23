@@ -73,6 +73,13 @@ std::string CSettings::ZenvixGet()
     out += SString("\"res\":\"%dx%d\",\"resList\":[%s],\"winmode\":\"%s\",\"vsync\":%s,\"shadows\":%s,\"pedshadows\":%s,\"grass\":%s,\"blur\":%s,\"heat\":%s,", w, h,
                    res.c_str(), windowed ? "window" : (style == FULLSCREEN_STANDARD ? "full" : "borderless"), b("vsync"), b("volumetric_shadows"),
                    b("dynamic_ped_shadows"), b("grass"), b("blur"), b("heat_haze"));
+    std::string look, sky;
+    CVARS_GET("zenvix_look", look);
+    CVARS_GET("zenvix_sky", sky);
+    for (char& c : look)
+        if (!isalnum(static_cast<unsigned char>(c)))
+            c = '_';
+    out += SString("\"look\":\"%s\",\"sky\":\"%s\",", look.c_str(), sky == "1" ? "1" : (sky == "0" ? "0" : ""));
     out += SString("\"hdveh\":%s,\"hdped\":%s,", b("high_detail_vehicles"), b("high_detail_peds"));
     out += SString("\"mouse\":%.3f,\"invert\":%s,\"steer\":%s,\"flymouse\":%s,", gs->GetMouseSensitivity(), b("invert_mouse"), b("steer_with_mouse"), b("fly_with_mouse"));
     out += SString("\"master\":%.3f,\"sfx\":%.3f,\"radio\":%.3f,\"mta\":%.3f,\"voice\":%.3f,\"mute\":%s}", f("mastervolume"), f("sfxvolume"), f("radiovolume"),
@@ -203,6 +210,10 @@ int CSettings::ZenvixSet(const std::string& key, const std::string& value)
         CVARS_SET("radiovolume", Clamp01(num));
         SetRadioVolume(Clamp01(num));
     }
+    else if (key == "look")
+        CVARS_SET("zenvix_look", value.substr(0, 16));
+    else if (key == "sky")
+        CVARS_SET("zenvix_sky", std::string(on ? "1" : "0"));
     else if (key == "master")
     {
         CVARS_SET("mastervolume", Clamp01(num));
