@@ -78,6 +78,11 @@ class CSettings
     friend class CCore;
 
 public:
+    // Zenvix: setari din meniul serverului (CSettings.Zenvix.cpp)
+    std::string ZenvixGet();
+    int         ZenvixSet(const std::string& key, const std::string& value);
+    void        ZenvixSave();
+
     CSettings();
     ~CSettings();
 

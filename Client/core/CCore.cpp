@@ -2487,3 +2487,23 @@ std::shared_ptr<CDiscordInterface> CCore::GetDiscord()
 {
     return m_pDiscordRichPresence;
 }
+
+// Zenvix: setari din meniul serverului (vezi CSettings.Zenvix.cpp)
+SString CCore::ZenvixGetSettings()
+{
+    CMainMenu* pMenu = m_pLocalGUI ? m_pLocalGUI->GetMainMenu() : nullptr;
+    return pMenu ? SString(pMenu->GetSettingsWindow()->ZenvixGet()) : SString("{}");
+}
+
+int CCore::ZenvixSetSetting(const SString& strKey, const SString& strValue)
+{
+    CMainMenu* pMenu = m_pLocalGUI ? m_pLocalGUI->GetMainMenu() : nullptr;
+    return pMenu ? pMenu->GetSettingsWindow()->ZenvixSet(strKey, strValue) : 0;
+}
+
+void CCore::ZenvixSaveSettings()
+{
+    CMainMenu* pMenu = m_pLocalGUI ? m_pLocalGUI->GetMainMenu() : nullptr;
+    if (pMenu)
+        pMenu->GetSettingsWindow()->ZenvixSave();
+}

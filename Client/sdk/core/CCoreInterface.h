@@ -191,6 +191,11 @@ public:
     virtual void           SetLastConnectedServerName(const SString& strServerName) = 0;
 
     virtual void OnPostColorFilterRender() = 0;
+
+    // Zenvix: setari din meniul serverului
+    virtual SString ZenvixGetSettings() = 0;
+    virtual int     ZenvixSetSetting(const SString& strKey, const SString& strValue) = 0;
+    virtual void    ZenvixSaveSettings() = 0;
 };
 
 class CClientTime

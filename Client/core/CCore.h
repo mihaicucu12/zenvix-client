@@ -299,6 +299,10 @@ public:
 
     void OnPostColorFilterRender() override;
 
+    SString ZenvixGetSettings() override;
+    int     ZenvixSetSetting(const SString& strKey, const SString& strValue) override;
+    void    ZenvixSaveSettings() override;
+
 private:
     void ApplyCoreInitSettings();
 

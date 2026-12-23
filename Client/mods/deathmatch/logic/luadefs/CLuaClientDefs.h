@@ -28,4 +28,11 @@ private:
     static bool ClearDebug();
     static bool IsMTAWindowFocused();
     static bool IsCapsLockEnabled();
+
+    // Zenvix
+    static std::string ZenvixGetSettings();
+    static int         ZenvixSetSetting(std::string key, std::string value);
+    static bool        ZenvixSaveSettings();
+    static bool        ZenvixBindControl(std::string control, std::string key);
+    static bool        ZenvixQuit();
 };

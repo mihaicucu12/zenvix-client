@@ -23,7 +23,12 @@ void CLuaClientDefs::LoadFunctions()
                                                                              {"isChatInputBlocked", ArgumentParser<IsChatInputBlocked>},
                                                                              {"clearDebugBox", ArgumentParser<ClearDebug>},
                                                                              {"isMTAWindowFocused", ArgumentParser<IsMTAWindowFocused>},
-                                                                             {"isCapsLockEnabled", ArgumentParser<IsCapsLockEnabled>}};
+                                                                             {"isCapsLockEnabled", ArgumentParser<IsCapsLockEnabled>},
+                                                                             {"zenvixGetSettings", ArgumentParser<ZenvixGetSettings>},
+                                                                             {"zenvixSetSetting", ArgumentParser<ZenvixSetSetting>},
+                                                                             {"zenvixSaveSettings", ArgumentParser<ZenvixSaveSettings>},
+                                                                             {"zenvixBindControl", ArgumentParser<ZenvixBindControl>},
+                                                                             {"zenvixQuit", ArgumentParser<ZenvixQuit>}};
 
     for (const auto& [name, func] : functions)
         CLuaCFunctions::AddFunction(name, func);
@@ -79,4 +84,45 @@ bool CLuaClientDefs::IsMTAWindowFocused()
 bool CLuaClientDefs::IsCapsLockEnabled()
 {
     return ((::GetKeyState(VK_CAPITAL) & 0x0001) != 0);
+}
+
+// Zenvix: meniul de pauza al serverului schimba setarile clientului, tastele si inchide jocul
+std::string CLuaClientDefs::ZenvixGetSettings()
+{
+    return g_pCore->ZenvixGetSettings();
+}
+
+int CLuaClientDefs::ZenvixSetSetting(std::string key, std::string value)
+{
+    return g_pCore->ZenvixSetSetting(key, value);
+}
+
+bool CLuaClientDefs::ZenvixSaveSettings()
+{
+    g_pCore->ZenvixSaveSettings();
+    return true;
+}
+
+bool CLuaClientDefs::ZenvixBindControl(std::string control, std::string key)
+{
+    CKeyBindsInterface*  binds = g_pCore->GetKeyBinds();
+    SBindableGTAControl* bindable = binds->GetBindableFromControl(control.c_str());
+    if (!bindable || !binds->GetBindableFromKey(key.c_str()))
+        return false;
+
+    // scoatem tastele vechi ale comenzii, apoi o punem pe cea noua
+    std::list<CGTAControlBind*> old;
+    std::vector<std::string>    keys;
+    binds->GetBoundControls(bindable, old);
+    for (CGTAControlBind* bind : old)
+        keys.emplace_back(bind->boundKey->szKey);
+    for (const std::string& k : keys)
+        binds->RemoveGTAControl(k.c_str(), bindable->szControl);
+    return binds->AddGTAControl(key.c_str(), bindable->szControl);
+}
+
+bool CLuaClientDefs::ZenvixQuit()
+{
+    g_pCore->Quit(false);
+    return true;
 }
