@@ -42,8 +42,9 @@ static void input() {
     else { CefKeyEvent k; k.windows_key_code = e.w; k.native_key_code = e.l; k.modifiers = e.mods; k.type = e.type == EV_KEYDOWN ? KEYEVENT_RAWKEYDOWN : e.type == EV_KEYUP ? KEYEVENT_KEYUP : KEYEVENT_CHAR; if (e.type == EV_CHAR) k.character = k.unmodified_character = (char16_t)e.w; h->SendKeyEvent(k); } }
   while (S->jsR != S->jsW) { B->GetMainFrame()->ExecuteJavaScript(CefString(S->js[S->jsR & 15]), "", 0); InterlockedIncrement(&S->jsR); }
 }
-int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
+int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cl, int cs) {
   std::wstring cef = env(L"ZX_CEF"); if (cef.empty()) return 2; SetDllDirectoryW(cef.c_str());
+  { int r = CefRunWinMainWithPreferredStackSize(wWinMain, inst, cl, cs); if (r >= 0) return r; } // 4 MB stiva, cerut de CEF pe 32 de biti
   CefMainArgs args(inst); CefRefPtr<App> app(new App); int code = CefExecuteProcess(args, app, nullptr); if (code >= 0) return code;
   std::wstring name = env(L"ZX_SHM"), page = env(L"ZX_PAGE"), data = env(L"LOCALAPPDATA") + L"\\Zenvix\\sampui"; DWORD pid = _wtoi(env(L"ZX_PID").c_str());
   HANDLE game = OpenProcess(SYNCHRONIZE, FALSE, pid), map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name.c_str()); if (!game || !map) return 3;
