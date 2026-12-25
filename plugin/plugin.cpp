@@ -1,4 +1,5 @@
 // zenvix.asi: arata paginile Zenvix peste joc. Nu modifica fisierele SA-MP.
+#include <winsock2.h>
 #include <windows.h>
 #include <d3d9.h>
 #include <cstdio>
@@ -6,6 +7,8 @@
 #include <cstring>
 #include <string>
 #include "../shm.h"
+#include "net.hpp"
+static Net net;
 static HMODULE self; static char dir[MAX_PATH]; static ZxShm* S; static HANDLE mtx, ui; static HWND wnd; static WNDPROC oldProc; static bool shown;
 static void lg(const char* f, ...) { static bool first = true; FILE* o = fopen((std::string(dir) + "\\zenvix.log").c_str(), first ? "w" : "a"); first = false; if (!o) return; SYSTEMTIME t; GetLocalTime(&t); fprintf(o, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond); va_list a; va_start(a, f); vfprintf(o, f, a); va_end(a); fputc('\n', o); fclose(o); }
 #ifdef TEST
@@ -57,19 +60,28 @@ static bool start(int w, int h) {
   if (!CreateProcessA(exe.c_str(), &cmd[0], 0, 0, FALSE, CREATE_NO_WINDOW, 0, d.c_str(), &si, &pi)) { lg("nu porneste %s (%lu)", exe.c_str(), GetLastError()); return false; }
   CloseHandle(pi.hThread); ui = pi.hProcess; lg("browser pornit, %dx%d", w, h); return true;
 }
-static std::string nick() { std::string c = GetCommandLineA(); size_t i = c.find("-n "); if (i == std::string::npos) return ""; std::string r; for (i += 3; i < c.size() && r.size() < 20; i++) { char k = c[i]; if (isalnum((unsigned char)k) || k == '_') r += k; else break; } return r; }
-static DWORD tResult, tHide;
+static std::string arg(const char* k) { std::string c = GetCommandLineA(); size_t i = c.find(std::string(" -") + k + " "); if (i == std::string::npos) return ""; std::string r; for (i += 4; i < c.size() && r.size() < 64 && c[i] != ' '; i++) if (c[i] != '"') r += c[i]; return r; }
+static DWORD tHide, tWait; static std::vector<std::string> later;
 static void messages() {
-  while (S->outR != S->outW) { std::string m = S->out[S->outR & 15]; InterlockedIncrement(&S->outR); size_t e = m.find('"', 2); std::string name = m.size() > 3 && e != std::string::npos ? m.substr(2, e - 2) : ""; lg("de la pagina: %s", name.c_str()); // parola nu se scrie nicaieri
-    if (name == "zx:login" || name == "zx:register") tResult = GetTickCount() + 700; else if (name == "zx:quit") show(false); }
-  DWORD t = GetTickCount(); if (tResult && t > tResult) { tResult = 0; tHide = t + 1300; js("zx.result(true,'Merge! (proba, inca fara server)')"); } if (tHide && t > tHide) { tHide = 0; show(false); }
+  while (S->outR != S->outW) { std::string m = S->out[S->outR & 15]; SecureZeroMemory(S->out[S->outR & 15], 4096); InterlockedIncrement(&S->outR); net.send("P " + m); } // pagina -> server (parola nu se scrie in jurnal)
+  for (auto& l : net.take()) later.push_back(l);
+  if (net.lost && later.empty() && !tHide) { net.lost = 0; if (net.up == 0 && !shown) { js("zx.init({name:'',timeout:0})"); show(true); } js("zx.result(false,'Serverul nu r\\u0103spunde.')"); lg("legatura cu serverul s-a pierdut"); tHide = GetTickCount() + 4000; }
+  size_t i = 0; for (; i < later.size() && S->jsW - S->jsR < 12; i++) { std::string& l = later[i]; char k = l.empty() ? 0 : l[0]; std::string v = l.size() > 2 ? l.substr(2) : "";
+    if (k == 'J') js(v); else if (k == 'S') { lg("serverul cere pagina de login"); show(true); tHide = 0; } else if (k == 'H') { tHide = GetTickCount() + atoi(v.c_str()); lg("login reusit"); } else if (k == 'T') saveKey(v); else if (k == 'F') saveKey(""); }
+  later.erase(later.begin(), later.begin() + i);
+  if (tHide && GetTickCount() > tHide) { tHide = 0; show(false); }
 }
 struct Vx { float x, y, z, r; DWORD c; float u, v; }; struct Vc { float x, y, z, r; DWORD c; };
-static IDirect3DTexture9* tex; static LONG last = -1; static int step; static DWORD tState;
+static IDirect3DTexture9 *tex, *clean; static IDirect3DSurface9* cleanS; static LONG last = -1; static int step; static DWORD tState;
 static void input(int w, int h) {
   POINT p; bw = w; bh = h; if (GetForegroundWindow() != wnd) return; if (GetCursorPos(&p) && ScreenToClient(wnd, &p)) moveTo(p.x, p.y);
   if (!wmMouse) for (int i = 0; i < 2; i++) click(i, GetAsyncKeyState(i ? VK_RBUTTON : VK_LBUTTON) < 0); // daca jocul inghite mesajele de click
 }
+static bool haveClean;
+static void grab(IDirect3DDevice9* d) { // imaginea jocului, inainte sa deseneze SA-MP chatul si butoanele
+  haveClean = false; if (!shown || !S) return; IDirect3DSurface9* b = 0; if (FAILED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b))) return; D3DSURFACE_DESC q; b->GetDesc(&q);
+  if (!clean && SUCCEEDED(d->CreateTexture(q.Width, q.Height, 1, D3DUSAGE_RENDERTARGET, q.Format, D3DPOOL_DEFAULT, &clean, 0))) clean->GetSurfaceLevel(0, &cleanS);
+  if (cleanS) haveClean = SUCCEEDED(d->StretchRect(b, 0, cleanS, 0, D3DTEXF_NONE)); b->Release(); }
 static void draw(IDirect3DDevice9* d) {
   if (!tex && FAILED(d->CreateTexture(S->w, S->h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, 0))) return;
   if (S->frame != last && WaitForSingleObject(mtx, 0) == WAIT_OBJECT_0) { D3DLOCKED_RECT r; if (SUCCEEDED(tex->LockRect(0, &r, 0, 0))) { last = S->frame; for (int y = 0; y < S->h; y++) memcpy((char*)r.pBits + y * r.Pitch, S->px + y * S->w * 4, S->w * 4); tex->UnlockRect(0); } ReleaseMutex(mtx); }
@@ -79,7 +91,8 @@ static void draw(IDirect3DDevice9* d) {
     DWORD rs[][2] = { { D3DRS_ALPHABLENDENABLE, 1 }, { D3DRS_SEPARATEALPHABLENDENABLE, 0 }, { D3DRS_BLENDOP, D3DBLENDOP_ADD }, { D3DRS_SRCBLEND, D3DBLEND_ONE }, { D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA }, { D3DRS_ALPHATESTENABLE, 0 }, { D3DRS_ZENABLE, 0 }, { D3DRS_ZWRITEENABLE, 0 }, { D3DRS_CULLMODE, D3DCULL_NONE }, { D3DRS_LIGHTING, 0 }, { D3DRS_FOGENABLE, 0 }, { D3DRS_STENCILENABLE, 0 }, { D3DRS_SCISSORTESTENABLE, 0 }, { D3DRS_FILLMODE, D3DFILL_SOLID }, { D3DRS_SHADEMODE, D3DSHADE_GOURAUD }, { D3DRS_COLORWRITEENABLE, 7 }, { D3DRS_SRGBWRITEENABLE, 0 }, { D3DRS_CLIPPLANEENABLE, 0 }, { D3DRS_TEXTUREFACTOR, 0xFFFFFFFF } }; for (auto& s : rs) d->SetRenderState((D3DRENDERSTATETYPE)s[0], s[1]);
     d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1); d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE); d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1); d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE); d->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0); d->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, 0); d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE); d->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
     d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT); d->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT); d->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE); d->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP); d->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP); d->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, 0);
-    float W = q.Width - .5f, H = q.Height - .5f; Vx a[4] = { { -.5f, -.5f, 0, 1, ~0u, 0, 0 }, { W, -.5f, 0, 1, ~0u, 1, 0 }, { -.5f, H, 0, 1, ~0u, 0, 1 }, { W, H, 0, 1, ~0u, 1, 1 } }; d->SetTexture(0, tex); d->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1); d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, a, sizeof(Vx));
+    float W = q.Width - .5f, H = q.Height - .5f; Vx a[4] = { { -.5f, -.5f, 0, 1, ~0u, 0, 0 }, { W, -.5f, 0, 1, ~0u, 1, 0 }, { -.5f, H, 0, 1, ~0u, 0, 1 }, { W, H, 0, 1, ~0u, 1, 1 } }; if (haveClean) { d->SetRenderState(D3DRS_ALPHABLENDENABLE, 0); d->SetTexture(0, clean); d->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1); d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, a, sizeof(Vx)); d->SetRenderState(D3DRS_ALPHABLENDENABLE, 1); }
+    d->SetTexture(0, tex); d->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1); d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, a, sizeof(Vx));
     d->SetTexture(0, 0); d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE); d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE); d->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
     for (int k = 0; k < 2; k++) { float o = k ? 0 : -1.5f, z = k ? 1 : 1.18f, X = mx + o, Y = my + o * 1.6f; DWORD c = k ? 0xFFFFFFFF : 0xFF00A0E0; Vc t[6] = { { X, Y, 0, 1, c }, { X + 13 * z, Y + 13.5f * z, 0, 1, c }, { X, Y + 19 * z, 0, 1, c }, { X + 4 * z, Y + 13 * z, 0, 1, c }, { X + 11 * z, Y + 21 * z, 0, 1, c }, { X + 7 * z, Y + 22.5f * z, 0, 1, c } }; d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, t, sizeof(Vc)); }
     d->EndScene(); }
@@ -90,13 +103,17 @@ static void frame(IDirect3DDevice9* d) {
     D3DDEVICE_CREATION_PARAMETERS c; IDirect3DSurface9* b = 0; D3DSURFACE_DESC q; if (FAILED(d->GetCreationParameters(&c)) || FAILED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b))) return; b->GetDesc(&q); b->Release(); wnd = c.hFocusWindow; step = start(q.Width, q.Height) ? 1 : 9; if (step == 1) oldProc = (WNDPROC)SetWindowLongA(wnd, GWL_WNDPROC, (LONG)proc); return; }
   if (step == 9) return;
   if (WaitForSingleObject(ui, 0) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(ui, &c); lg("browserul s-a inchis (cod %lu)", c); show(false); step = 9; return; }
-  if (step == 1 && S->ready && S->frame > 0) { step = 2; js("zx.init({name:'" + nick() + "',serverName:'Zenvix.mp',players:0,timeout:300})"); show(true); }
-  if (step == 2) { static bool k; bool n = GetForegroundWindow() == wnd && GetAsyncKeyState(VK_INSERT) < 0; if (n && !k) { if (shown) show(false); else { S->ready = 0; js("location.reload()"); step = 1; } } k = n; }
-  if (shown) { input(S->w, S->h); messages(); if (shown) draw(d); }
+  if (step == 1 && S->ready && S->frame > 0) { step = 2; std::string h = arg("h"), n = arg("n"), k = loadKey(); int p = atoi(arg("p").c_str()); if (h.empty()) h = "127.0.0.1"; if (!p) p = 7777; lg("server %s:%d, nume %s, cheie salvata: %s", h.c_str(), p, n.c_str(), k.empty() ? "nu" : "da"); net.start(h, p + 1, "HELLO " + n + "\n" + (k.empty() ? "" : "K " + k + "\n")); }
+  if (step == 2) { if (shown) input(S->w, S->h); messages(); }
 }
 typedef HRESULT(STDMETHODCALLTYPE* PRESENT)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*); typedef HRESULT(STDMETHODCALLTYPE* RESET)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*); static PRESENT oPresent; static RESET oReset; static void** hooked;
-static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) { static bool in; if (!in) { in = true; if (d->TestCooperativeLevel() == D3D_OK) frame(d); in = false; } return oPresent(d, a, b, c, e); }
-static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) { if (tex) { tex->Release(); tex = 0; last = -1; } return oReset(d, p); }
+static PRESENT rPresent; static void** realV; static void swap(void**, int, void*, void**);
+static HRESULT STDMETHODCALLTYPE hReal(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) { static bool in; if (!in && shown) { in = true; if (d->TestCooperativeLevel() == D3D_OK) draw(d); in = false; } return rPresent(d, a, b, c, e); }
+static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) {
+  static bool in; if (!in) { in = true; if (d->TestCooperativeLevel() == D3D_OK) { frame(d);
+    if (!realV && step >= 1) { IDirect3DTexture9* t = 0; IDirect3DDevice9* r = 0; if (SUCCEEDED(d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, 0))) { if (SUCCEEDED(t->GetDevice(&r))) { realV = *(void***)r; if (realV != hooked) swap(realV, 17, (void*)hReal, (void**)&rPresent); lg(realV != hooked ? "strat peste SA-MP" : "strat direct"); r->Release(); } t->Release(); } }
+    grab(d); if (shown && realV == hooked) draw(d); } in = false; } return oPresent(d, a, b, c, e); }
+static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) { if (tex) { tex->Release(); tex = 0; last = -1; } if (cleanS) { cleanS->Release(); cleanS = 0; } if (clean) { clean->Release(); clean = 0; } haveClean = false; return oReset(d, p); }
 static void swap(void** v, int i, void* f, void** o) { DWORD k; VirtualProtect(v + i, 4, PAGE_EXECUTE_READWRITE, &k); if (o) *o = v[i]; v[i] = f; VirtualProtect(v + i, 4, k, &k); }
 static DWORD WINAPI wait(void*) {
   if (!gameOk()) { lg("jocul nu e GTA SA 1.0 US, pluginul sta oprit"); return 0; } lg("plugin pornit");
