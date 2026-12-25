@@ -106,17 +106,26 @@ static void frame(IDirect3DDevice9* d) {
   if (step == 1 && S->ready && S->frame > 0) { step = 2; std::string h = arg("h"), n = arg("n"), k = loadKey(); int p = atoi(arg("p").c_str()); if (h.empty()) h = "127.0.0.1"; if (!p) p = 7777; lg("server %s:%d, nume %s, cheie salvata: %s", h.c_str(), p, n.c_str(), k.empty() ? "nu" : "da"); net.start(h, p + 1, "HELLO " + n + "\n" + (k.empty() ? "" : "K " + k + "\n")); }
   if (step == 2) { if (shown) input(S->w, S->h); messages(); }
 }
-typedef HRESULT(STDMETHODCALLTYPE* PRESENT)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*); typedef HRESULT(STDMETHODCALLTYPE* RESET)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*); static PRESENT oPresent; static RESET oReset; static void** hooked;
-static PRESENT rPresent; static void** realV; static void swap(void**, int, void*, void**);
-static HRESULT STDMETHODCALLTYPE hReal(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) { static bool in; if (!in && shown) { in = true; if (d->TestCooperativeLevel() == D3D_OK) draw(d); in = false; } return rPresent(d, a, b, c, e); }
+typedef HRESULT(STDMETHODCALLTYPE* PRESENT)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*); typedef HRESULT(STDMETHODCALLTYPE* RESET)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
+// SA-MP si open.mp isi pun si ele carlige aici, oricand. Tin minte originalul pentru fiecare tabel, iar daca cineva ne scoate, ne punem la loc.
+struct Slot { void* o[6]; int n, d; void* next() { int i = n - 1 - d; return o[i < 0 ? 0 : i]; } };
+struct Hook { void** v; Slot pr, re; }; static Hook hs[8]; static int hn; static void** realV; static volatile DWORD alive; static int depth; static bool drawn;
+static Hook* find(void* d) { void** v = *(void***)d; for (int i = 0; i < hn; i++) if (hs[i].v == v) return &hs[i]; return &hs[0]; }
+static void put(void** v, int i, void* f, Slot& s) { if (v[i] == f || s.n >= 6) return; s.o[s.n] = v[i]; s.n++; DWORD k; VirtualProtect(v + i, 4, PAGE_EXECUTE_READWRITE, &k); v[i] = f; VirtualProtect(v + i, 4, k, &k); }
+static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*); static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
+static void install(void** v) { Hook* h = 0; for (int i = 0; i < hn; i++) if (hs[i].v == v) h = &hs[i]; if (!h) { if (hn >= 8) return; h = &hs[hn]; h->v = v; } put(v, 16, (void*)hReset, h->re); put(v, 17, (void*)hPresent, h->pr); if (h == &hs[hn]) hn++; }
 static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) {
-  static bool in; if (!in) { in = true; if (d->TestCooperativeLevel() == D3D_OK) { frame(d);
-    if (!realV && step >= 1) { IDirect3DTexture9* t = 0; IDirect3DDevice9* r = 0; if (SUCCEEDED(d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, 0))) { if (SUCCEEDED(t->GetDevice(&r))) { realV = *(void***)r; if (realV != hooked) swap(realV, 17, (void*)hReal, (void**)&rPresent); lg(realV != hooked ? "strat peste SA-MP" : "strat direct"); r->Release(); } t->Release(); } }
-    grab(d); if (shown && realV == hooked) draw(d); } in = false; } return oPresent(d, a, b, c, e); }
-static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) { if (tex) { tex->Release(); tex = 0; last = -1; } if (cleanS) { cleanS->Release(); cleanS = 0; } if (clean) { clean->Release(); clean = 0; } haveClean = false; return oReset(d, p); }
-static void swap(void** v, int i, void* f, void** o) { DWORD k; VirtualProtect(v + i, 4, PAGE_EXECUTE_READWRITE, &k); if (o) *o = v[i]; v[i] = f; VirtualProtect(v + i, 4, k, &k); }
+  Hook* h = find(d); static bool in; if (!in) { in = true; bool ok = d->TestCooperativeLevel() == D3D_OK;
+    if (depth == 0) { if (!alive) lg("primul cadru"); alive = GetTickCount() | 1; drawn = false; if (ok) { frame(d);
+      if (!realV && step >= 1) { IDirect3DTexture9* t = 0; IDirect3DDevice9* r = 0; if (SUCCEEDED(d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, 0))) { if (SUCCEEDED(t->GetDevice(&r))) { realV = *(void***)r; lg(realV == h->v ? "strat direct" : "strat peste SA-MP"); install(realV); r->Release(); } t->Release(); } }
+      grab(d); } }
+    if (ok && shown && !drawn && h->v == realV) { drawn = true; draw(d); }
+    in = false; }
+  PRESENT o = (PRESENT)h->pr.next(); h->pr.d++; depth++; HRESULT r = o(d, a, b, c, e); depth--; h->pr.d--; return r; }
+static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) { if (tex) { tex->Release(); tex = 0; last = -1; } if (cleanS) { cleanS->Release(); cleanS = 0; } if (clean) { clean->Release(); clean = 0; } haveClean = false; Hook* h = find(d); RESET o = (RESET)h->re.next(); h->re.d++; HRESULT r = o(d, p); h->re.d--; return r; }
 static DWORD WINAPI wait(void*) {
-  if (!gameOk()) { lg("jocul nu e GTA SA 1.0 US, pluginul sta oprit"); return 0; } lg("plugin pornit");
-  for (;; Sleep(300)) { if (state() != 9) continue; Sleep(500); auto d = dev(); if (!d) continue; void** v = *(void***)d; if (v == hooked) return 0; hooked = v; swap(v, 16, (void*)hReset, (void**)&oReset); swap(v, 17, (void*)hPresent, (void**)&oPresent); lg("legat la joc"); return 0; }
+  if (!gameOk()) { lg("jocul nu e GTA SA 1.0 US, pluginul sta oprit"); return 0; } lg("plugin pornit"); int tries = 0; DWORD since = 0;
+  for (;; Sleep(300)) { if (state() != 9) { since = 0; continue; } if (!since) { since = GetTickCount(); continue; } auto d = dev(); if (!d || GetTickCount() - since < 500) continue; void** v = *(void***)d; bool known = false; for (int i = 0; i < hn; i++) known |= hs[i].v == v;
+    DWORD quiet = GetTickCount() - (alive ? alive : since); if (known && (quiet < 1500 || v[17] == (void*)hPresent)) continue; if (++tries > 12) return 0; install(v); lg(known ? "carligul fusese scos, il pun la loc" : "legat la joc"); }
 }
 BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID) { if (r == DLL_PROCESS_ATTACH) { self = h; DisableThreadLibraryCalls(h); GetModuleFileNameA(h, dir, MAX_PATH); *strrchr(dir, '\\') = 0; CloseHandle(CreateThread(0, 0, wait, 0, 0, 0)); } return TRUE; }
