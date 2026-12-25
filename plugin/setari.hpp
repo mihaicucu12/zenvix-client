@@ -10,7 +10,7 @@
 #include <vector>
 #include "shaders.hpp"
 namespace Set {
-  static std::map<std::string, std::string> v; static std::string file; static bool dirty;
+  static std::map<std::string, std::string> v; static std::string file; static bool dirty, hasWinter;
   static void load(const std::string& f) { file = f; FILE* o = fopen(f.c_str(), "r"); if (!o) return; char b[256]; while (fgets(b, 256, o)) { char* e = strchr(b, '='); if (!e) continue; *e = 0; std::string s = e + 1; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back(); v[b] = s; } fclose(o); }
   static void save() { if (!dirty || file.empty()) return; dirty = false; std::string t = file + ".nou"; FILE* o = fopen(t.c_str(), "w"); if (!o) return; for (auto& i : v) fprintf(o, "%s=%s\n", i.first.c_str(), i.second.c_str()); fclose(o); MoveFileExA(t.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING); }
   static float num(const char* k, float d) { auto i = v.find(k); return i == v.end() ? d : (float)atof(i->second.c_str()); }
@@ -22,9 +22,9 @@ namespace Set {
     auto i = v.find("res"); if (i != v.end() && sscanf(i->second.c_str(), "%dx%d", &w, &h) == 2 && has(w, h)) return;
     DEVMODEA m; memset(&m, 0, sizeof m); m.dmSize = sizeof m; if (EnumDisplaySettingsA(0, ENUM_REGISTRY_SETTINGS, &m) && has(m.dmPelsWidth, m.dmPelsHeight)) { w = m.dmPelsWidth; h = m.dmPelsHeight; return; } w = 800; h = 600; }
   static std::string mode() { auto i = v.find("winmode"); return i != v.end() && (i->second == "window" || i->second == "borderless") ? i->second : "full"; }
-  static std::string json(int bw, int bh) { char b[700]; std::string r, l; for (auto& m : modes()) { sprintf(b, "%s\"%dx%d\"", l.empty() ? "" : ",", m.first, m.second); l += b; } int w, h; size(w, h); if (!v.count("res")) { w = bw; h = bh; }
+  static std::string json(int bw, int bh) { char b[1000]; std::string r, l; for (auto& m : modes()) { sprintf(b, "%s\"%dx%d\"", l.empty() ? "" : ",", m.first, m.second); l += b; } int w, h; size(w, h); if (!v.count("res")) { w = bw; h = bh; }
     std::string look = v.count("look") ? v["look"] : ""; for (char& c : look) if (!isalnum((BYTE)c)) c = '_'; auto B = [](bool x) { return x ? "true" : "false"; };
-    sprintf(b, "{\"samp\":true,\"brightness\":%.3f,\"drawdist\":%.3f,\"fx\":%d,\"res\":\"%dx%d\",\"mouse\":%.3f,\"invert\":%s,\"steer\":%s,\"flymouse\":%s,\"master\":%.3f,\"sfx\":%.3f,\"radio\":%.3f,\"look\":\"%s\",\"winmode\":\"%s\",\"sky\":\"\",\"resList\":[", c01(num("brightness", .67f)), c01(num("drawdist", 1)), (int)num("fx", 2), w, h, c01(num("mouse", .5f)), B(on("invert", false)), B(on("steer", false)), B(on("flymouse", false)), c01(num("master", 1)), c01(num("sfx", .8f)), c01(num("radio", .5f)), look.c_str(), mode().c_str());
+    sprintf(b, "{\"samp\":true,\"brightness\":%.3f,\"drawdist\":%.3f,\"fx\":%d,\"res\":\"%dx%d\",\"mouse\":%.3f,\"invert\":%s,\"steer\":%s,\"flymouse\":%s,\"master\":%.3f,\"sfx\":%.3f,\"radio\":%.3f,\"look\":\"%s\",\"winmode\":\"%s\",\"sky\":\"%d\"%s,\"resList\":[", c01(num("brightness", .67f)), c01(num("drawdist", 1)), (int)num("fx", 2), w, h, c01(num("mouse", .5f)), B(on("invert", false)), B(on("steer", false)), B(on("flymouse", false)), c01(num("master", 1)), c01(num("sfx", .8f)), c01(num("radio", .5f)), look.c_str(), mode().c_str(), on("sky", true) ? 1 : 0, !hasWinter ? "" : on("winter", true) ? ",\"winter\":true" : ",\"winter\":false");
     return std::string(b) + l + "]}"; }
 #ifndef TEST
   static void poke(DWORD a, const void* d, int n) { DWORD o; if (!VirtualProtect((void*)a, n, PAGE_EXECUTE_READWRITE, &o)) return; memcpy((void*)a, d, n); VirtualProtect((void*)a, n, o, &o); FlushInstructionCache(GetCurrentProcess(), (void*)a, n); }
@@ -58,7 +58,7 @@ namespace Set {
   static bool setkey(const std::string& c, const std::string& n) { auto a = ACT.find(c); if (a == ACT.end()) return false; for (auto& i : KEY) if (i.first == n) { for (int t = 0; t < 3; t++) kclr(a->second, t); kset(a->second, i.second, i.second < 8 ? 2 : 0); return true; } return false; }
   static bool bind(const std::string& c, const std::string& n) { if (!setkey(c, n)) return false; v["key." + c] = n; dirty = true; return true; }
   static void allkeys() { for (auto& i : v) if (!i.first.compare(0, 4, "key.")) setkey(i.first.substr(4), i.second); }
-  static int put(const std::string& k, const std::string& val) { static const char* K[] = { "brightness", "drawdist", "fx", "res", "mouse", "invert", "steer", "flymouse", "master", "sfx", "radio", "look", "winmode" }; bool ok = false; for (auto x : K) ok |= k == x; if (!ok || val.size() > 32 || val.find_first_of("\r\n=") != std::string::npos) return 0; v[k] = val; dirty = true; apply(k); return k == "res" || k == "winmode" ? 2 : 1; }
+  static int put(const std::string& k, const std::string& val) { static const char* K[] = { "brightness", "drawdist", "fx", "res", "mouse", "invert", "steer", "flymouse", "master", "sfx", "radio", "look", "winmode", "sky", "winter" }; bool ok = false; for (auto x : K) ok |= k == x; if (!ok || val.size() > 32 || val.find_first_of("\r\n=") != std::string::npos) return 0; v[k] = val; dirty = true; apply(k); return k == "res" || k == "winmode" || k == "winter" ? 2 : 1; }
 
   // ---- fereastra / fara margini: schimb doar felul in care isi deschide jocul imaginea
   static HWND gw; static void (*say)(const char*, ...);

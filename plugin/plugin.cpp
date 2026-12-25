@@ -15,6 +15,7 @@
 #include "net.hpp"
 #include "game.hpp"
 #include "setari.hpp"
+#include "cer.hpp"
 static Net net; static HMODULE self; static char dir[MAX_PATH]; static ZxShm* S; static HANDLE mtx, ui; static HWND wnd; static WNDPROC oldProc; static bool shown, typing; static CLua* lua; static bool quiet;
 static void lg(const char* f, ...) { static bool first = true; static int n; if (++n > 5000) return; FILE* o = fopen((std::string(dir) + "\\logs\\zenvix.log").c_str(), first ? "w" : "a"); first = false; if (!o) return; SYSTEMTIME t; GetLocalTime(&t); fprintf(o, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond); va_list a; va_start(a, f); vfprintf(o, f, a); va_end(a); fputc('\n', o); fclose(o); }
 #ifdef TEST
@@ -142,8 +143,8 @@ struct Probe { const char* n; int st = 0; DWORD t = 0; Probe(const char* a); std
   void end() { if (st == 1) { DeleteFileA(f().c_str()); st = 2; } } };
 static std::vector<Probe*>& probes() { static std::vector<Probe*> v; return v; }
 Probe::Probe(const char* a) : n(a) { probes().push_back(this); }
-static void probeTick() { for (auto p : probes()) if (p->st == 1 && GetTickCount() - p->t > 2500) p->end(); }
-static Probe pW2s("ecran"), pCam("camera"), pLos("raze"), pGround("pamant"), pPos("pozitie"), pMark("semne"), pSound("sunet"), pPal("culori"), pHand("condus"), pEarly("incarcare"), pSet("setari"), pPost("efecte"), pRes("rezolutie"), pWin("fereastra"), pKeys("taste");
+static DWORD inGame; static void probeTick() { if (state() != 9) inGame = 0; else if (!inGame) inGame = GetTickCount(); for (auto p : probes()) if (p->st == 1 && GetTickCount() - p->t > 2500 && (strcmp(p->n, "iarna") || (inGame && GetTickCount() - inGame > 15000))) p->end(); }
+static Probe pW2s("ecran"), pCam("camera"), pLos("raze"), pGround("pamant"), pPos("pozitie"), pMark("semne"), pSound("sunet"), pPal("culori"), pHand("condus"), pEarly("incarcare"), pSet("setari"), pPost("efecte"), pRes("rezolutie"), pWin("fereastra"), pKeys("taste"), pSky("cer"), pWinter("iarna");
 // ===================== platforma pentru scripturi =====================
 static std::string privDir() { static std::string d; if (d.empty()) { char b[MAX_PATH]; GetEnvironmentVariableA("LOCALAPPDATA", b, MAX_PATH); d = std::string(b) + "\\Zenvix"; CreateDirectoryA(d.c_str(), 0); d += "\\samp"; CreateDirectoryA(d.c_str(), 0); } return d; }
 static std::string privFile(std::string f) { for (char& c : f) if (!isalnum((BYTE)c) && c != '.' && c != '-' && c != '_') c = '~'; return privDir() + "\\" + f; }
@@ -163,7 +164,7 @@ struct Game : Plat {
   GState state() override { return G::state(); } bool w2s(float x, float y, float z, float* o) override { return pW2s.go() && G::w2s(x, y, z, o); } void s2w(float x, float y, float d, float* o) override { o[0] = o[1] = o[2] = 0; if (pW2s.go()) G::s2w(x, y, d, o); } void cam(float* o) override { G::cam(o); } void setcam(const float* c) override { if (pCam.go()) G::setcam(c); } void camback() override { if (pCam.go()) G::camback(); }
   bool los(const float* a, bool b, bool c, bool p, bool o, float* r) override { return pLos.go() && G::los(a, b, c, p, o, r); } float ground(float x, float y, float z) override { return pGround.go() ? G::ground(x, y, z) : z; } void setpos(float x, float y, float z) override { if (pPos.go()) G::setpos(x, y, z); } void setrot(float r) override { if (pPos.go()) G::setrot(r); } void setvel(float x, float y, float z) override { if (pPos.go()) G::setvel(x, y, z); }
   void marker(int id, int t, float x, float y, float z, float s, int r, int g, int b, int a) override { static int off = -1; if (off < 0) off = GetFileAttributesA((std::string(dir) + "\\logs\\fara-semne.txt").c_str()) != INVALID_FILE_ATTRIBUTES; if (!off && pMark.go()) G::marker(id, t, x, y, z, s, r, g, b, a); }
-  std::string setget() override { return Set::json(BW, BH); } int setput(const std::string& k, const std::string& v) override { return pSet.go() ? Set::put(k, v) : 0; } void setsave() override { Set::save(); }
+  std::string setget() override { return Set::json(BW, BH); } int setput(const std::string& k, const std::string& v) override { if (k == "winter" && v == "true" && pWinter.st != 1) DeleteFileA(pWinter.f().c_str()); return pSet.go() ? Set::put(k, v) : 0; } void setsave() override { Set::save(); }
   void post(const float* a) override { Set::pon = a != 0; if (a) memcpy(Set::P, a, sizeof Set::P); }
   std::string keys(const std::string& c) override { return pKeys.go() ? Set::keys(c) : ""; } bool bind(const std::string& c, const std::string& k) override { return pKeys.go() && Set::bind(c, k); }
   void quit() override { static bool once; if (once) return; once = true; Set::save(); lg("iesire din meniu"); PostMessageA(wnd, WM_CLOSE, 0, 0); CloseHandle(CreateThread(0, 0, bye, 0, 0, 0)); }
@@ -225,6 +226,7 @@ struct Slot { void* o[6]; int n, d; void* next() { int i = n - 1 - d; return o[i
 struct Hook { void** v; Slot pr, re; }; static Hook hs[8]; static int hn; static void** realV; static volatile DWORD alive; static int depth; static bool drawn;
 static Hook* find(void* d) { void** v = *(void***)d; for (int i = 0; i < hn; i++) if (hs[i].v == v) return &hs[i]; return &hs[0]; }
 static void put(void** v, int i, void* f, Slot& s) { if (v[i] == f || s.n >= 6) return; s.o[s.n] = v[i]; s.n++; DWORD k; VirtualProtect(v + i, 4, PAGE_EXECUTE_READWRITE, &k); v[i] = f; VirtualProtect(v + i, 4, k, &k); }
+static void skyTick(); static void winterTick();
 static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*); static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
 static void install(void** v) { Hook* h = 0; for (int i = 0; i < hn; i++) if (hs[i].v == v) h = &hs[i]; if (!h) { if (hn >= 8) return; h = &hs[hn]; h->v = v; } put(v, 16, (void*)hReset, h->re); put(v, 17, (void*)hPresent, h->pr); if (h == &hs[hn]) hn++; }
 // ---- legat chiar de functia Present din Direct3D: prinde imaginea dupa ce SA-MP si-a desenat interfata, oricum ar fi chemata
@@ -238,7 +240,7 @@ static void detour(void* f) {
   tramp = (PRESENT)t; DWORD k; if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &k)) return; BYTE j[5] = { 0xE9 }; *(DWORD*)(j + 1) = (DWORD)dPresent - (DWORD)(p + 5); memcpy(p, j, 5); VirtualProtect(p, 5, k, &k); FlushInstructionCache(GetCurrentProcess(), p, 5); }
 static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) {
   Hook* h = find(d); static bool in; if (!in) { in = true; bool ok = d->TestCooperativeLevel() == D3D_OK;
-    if (depth == 0) { if (pWin.st == 1 || pWin.st == 2) Set::keepWindow(BW, BH); if (!alive) { lg("primul cadru"); FILE* o = fopen((std::string(dir) + "\\logs\\pornit.txt").c_str(), "w"); if (o) { fprintf(o, "%lu", GetCurrentProcessId()); fclose(o); } } alive = GetTickCount() | 1; drawn = false; if (ok) { probeTick();
+    if (depth == 0) { skyTick(); winterTick(); if (pWin.st == 1 || pWin.st == 2) Set::keepWindow(BW, BH); if (!alive) { lg("primul cadru"); FILE* o = fopen((std::string(dir) + "\\logs\\pornit.txt").c_str(), "w"); if (o) { fprintf(o, "%lu", GetCurrentProcessId()); fclose(o); } } alive = GetTickCount() | 1; drawn = false; if (ok) { probeTick();
 #ifdef TEST
       if (getenv("ZXPOST")) { float a[9] = { 1, 1.1f, .1f, 1.6f, .98f, 1, 1.04f, .45f, .55f }; Set::pon = true; memcpy(Set::P, a, sizeof a); }
 #endif
@@ -248,7 +250,7 @@ static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9* d, const RECT* a, co
       if (below) { haveClean = false; if (vis()) { drawn = true; draw(d); } } else grab(d); } }
     in = false; }
   PRESENT o = (PRESENT)h->pr.next(); h->pr.d++; depth++; HRESULT r = o(d, a, b, c, e); depth--; h->pr.d--; return r; }
-static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) { bool had = !rts.empty(); for (auto& i : rts) if (i.second.t) { i.second.t->Release(); i.second.t = 0; } Set::drop(); if (keep) { keep->Release(); keep = 0; } if (tex) { tex->Release(); tex = 0; last = -1; } if (cleanS) { cleanS->Release(); cleanS = 0; } if (clean) { clean->Release(); clean = 0; } haveClean = false; Hook* h = find(d); RESET o = (RESET)h->re.next(); h->re.d++; if (pWin.st == 1 || pWin.st == 2) Set::fix(p, wnd); HRESULT r = o(d, p); h->re.d--; if (SUCCEEDED(r) && p && (pWin.st == 1 || pWin.st == 2)) Set::place(p->BackBufferWidth, p->BackBufferHeight);
+static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) { bool had = !rts.empty(); for (auto& i : rts) if (i.second.t) { i.second.t->Release(); i.second.t = 0; } Set::drop(); Sky::drop(); if (keep) { keep->Release(); keep = 0; } if (tex) { tex->Release(); tex = 0; last = -1; } if (cleanS) { cleanS->Release(); cleanS = 0; } if (clean) { clean->Release(); clean = 0; } haveClean = false; Hook* h = find(d); RESET o = (RESET)h->re.next(); h->re.d++; if (pWin.st == 1 || pWin.st == 2) Set::fix(p, wnd); HRESULT r = o(d, p); h->re.d--; if (SUCCEEDED(r) && p && (pWin.st == 1 || pWin.st == 2)) Set::place(p->BackBufferWidth, p->BackBufferHeight);
   if (SUCCEEDED(r)) for (auto i = rts.begin(); i != rts.end();) if (FAILED(d->CreateTexture(i->second.w, i->second.h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &i->second.t, 0))) i = rts.erase(i); else ++i; Fpu fpu; if (had && lua && lua->fn("_resize")) { lua_pushnumber(lua->L, BW); lua_pushnumber(lua->L, BH); lua->pcall(2, 0); } return r; }
 static LONG CALLBACK veh(EXCEPTION_POINTERS* e) { // daca pica ceva, scriu in jurnal unde
   static int n; DWORD c = e->ExceptionRecord->ExceptionCode; if ((c == 0xC0000005 || c == 0xC000001D || c == 0xC0000094 || c == 0xC00000FD) && n < 6) { n++; crashed = true; char m[MAX_PATH] = "?"; HMODULE h = 0; void* a = e->ExceptionRecord->ExceptionAddress; if (GetModuleHandleExA(6, (LPCSTR)a, &h)) GetModuleFileNameA(h, m, MAX_PATH); const char* b = strrchr(m, '\\'); DWORD* sp = (DWORD*)e->ContextRecord->Esp; char st[256] = ""; int k = 0; for (int i = 0; i < 400 && k < 9 && !IsBadReadPtr(sp + i, 4); i++) { DWORD v = sp[i]; if (v > (DWORD)self && v < (DWORD)self + 0x200000) { sprintf(st + strlen(st), " %lX", v - (DWORD)self); k++; } } lg("CADERE %lX la %s+%lX (%p) stiva:%s", c, b ? b + 1 : m, (DWORD)a - (DWORD)h, a, st); } return EXCEPTION_CONTINUE_SEARCH; }
@@ -262,6 +264,27 @@ static DWORD WINAPI watch(void*) { // toate firele jocului: unde stau
         CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_CONTROL; static DWORD st[700]; SIZE_T got = 0; if (SuspendThread(t) == (DWORD)-1) { CloseHandle(t); continue; } BOOL g = GetThreadContext(t, &c); if (g) { MEMORY_BASIC_INFORMATION i; if (VirtualQuery((void*)c.Esp, &i, sizeof i) && i.State == MEM_COMMIT) { got = (DWORD)i.BaseAddress + i.RegionSize - c.Esp; if (got > sizeof st) got = sizeof st; memcpy(st, (void*)c.Esp, got); } } ResumeThread(t); CloseHandle(t); if (!g) continue;
         DWORD off; std::string l = "  fir " + std::to_string(e.th32ThreadID) + ": " + modAt(c.Eip, off); sprintf(b, "+%lX", off); l += b; int n = 0; for (SIZE_T i = 0; i < got / 4 && n < 12; i++) { DWORD v = st[i]; MEMORY_BASIC_INFORMATION q; if (v < 0x401000 || !VirtualQuery((void*)v, &q, sizeof q) || q.State != MEM_COMMIT || !(q.Protect & 0xF0)) continue; std::string mm = modAt(v, off); sprintf(b, "+%lX", off); l += " < " + mm + b; n++; } lgb(l.c_str()); } CloseHandle(sn); } }
   return 0; }
+// ---- cerul nostru si iarna HD
+static bool winterOn; static DWORD tSky0;
+#ifndef TEST
+static bool callAt(DWORD at, DWORD want, void* fn, DWORD& old) { BYTE* c = (BYTE*)at; if (c[0] != 0xE8) return false; old = at + 5 + *(int*)(c + 1); if (want && old != want) lg("%lX: altcineva a schimbat apelul (%lX)", at, old); int r = (int)((DWORD)fn - (at + 5)); Set::poke(at + 1, &r, 4); return true; }
+static float cover(int w) { static const float C[] = { .16f, .34f, .20f, .36f, .92f, .34f, .14f, .90f, 1, .85f, .30f, .12f, .90f, .16f, .32f, .92f, 1, .10f, .26f, .80f }; return w >= 0 && w < 20 ? C[w] : .3f; }
+static float ramp(float a, float b, float x) { x = (x - a) / (b - a); return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x); }
+static DWORD oClouds; static void lowClouds(bool on) { static bool off; static BYTE a[5], b[5]; if (on != off) return; if (!on) { memcpy(a, (void*)0x53E1B4, 5); memcpy(b, (void*)0x714145, 5); if (a[0] != 0xE8) return; BYTE n[5] = { 0x90, 0x90, 0x90, 0x90, 0x90 }, j[5] = { 0xE9 }; *(int*)(j + 1) = 0x71422A - 0x71414A; Set::poke(0x53E1B4, n, 5); Set::poke(0x714145, j, 5); } else { Set::poke(0x53E1B4, a, 5); Set::poke(0x714145, b, 5); } off = !on; } // norii vechi ai jocului
+static void __cdecl hClouds() {
+  ((void(__cdecl*)())oClouds)(); auto d = dev(); if (!d || !Set::on("sky", true) || *(int*)0xB72914 || *(int*)0xB7C484) return; Sky::Look k; float f = *(float*)0xC8130C; f = f < 0 ? 0 : f > 1 ? 1 : f; k.cover = cover(*(short*)0xC81320) * (1 - f) + cover(*(short*)0xC8131C) * f;
+  WORD* c = (WORD*)0xB7C4C4; for (int i = 0; i < 3; i++) { k.top[i] = c[i] / 255.f; k.bot[i] = c[3 + i] / 255.f; } int s = *(int*)0xB79FD0; if (s < 0 || s > 15) s = 0; memcpy(k.sun, (float*)0xB7CA50 + s * 3, 12); float l = sqrtf(k.sun[0] * k.sun[0] + k.sun[1] * k.sun[1] + k.sun[2] * k.sun[2]); if (l > .01f && l < 100) for (float& i : k.sun) i /= l;
+  float h = *(BYTE*)0xB70153 + *(BYTE*)0xB70152 / 60.f; k.day = ramp(5, 7, h) * (1 - ramp(19.5f, 21.5f, h)); k.rain = std::min(1.f, std::max(0.f, *(float*)0xC81324)); k.stars = (1 - k.day) * (1 - k.cover * .8f); k.power = .96f; k.t = (GetTickCount() - tSky0) / 1000.f; Sky::draw(d, k); }
+static void skyTick() { static int st; if (st == 2 || state() != 9) return; if (!st) { if (!Set::on("sky", true)) return; if (!pSky.go() || !callAt(0x53DFA0, 0x713950, (void*)hClouds, oClouds)) { st = 2; return; } st = 1; tSky0 = GetTickCount(); lg("cerul nostru e legat"); } lowClouds(!Set::on("sky", true)); if (Sky::bad) { lg("cer: placa video nu il poate desena"); lowClouds(true); st = 2; } }
+// arhiva de iarna intra inaintea lui GTA3.IMG: jocul pastreaza prima varianta a fiecarui fisier, deci nu schimb nimic pe disc
+static const char* WIMG = "..\\winter\\iarna.img"; static DWORD oDir; static void __cdecl hDir(const char* n, int i) { auto dirOf = (void(__cdecl*)(const char*, int))oDir;
+  if (!i && Set::hasWinter && pWinter.go()) { bool room = false; for (int k = 1; k < 8; k++) room |= !*(char*)(0x8E48D8 + k * 48); if (!room) lg("iarna: jocul nu mai are loc pentru inca o arhiva"); else { int k = ((int(__cdecl*)(const char*, bool))0x407610)(WIMG, true); lg("iarna: arhiva %d", k); if (k > 0) { dirOf(WIMG, k); winterOn = true; } } } dirOf(n, i); }
+static void winterTick() { if (winterOn && *(DWORD*)0x8A5A80 < 256u << 20) *(DWORD*)0x8A5A80 = 256u << 20; }
+static bool winterFile() { return GetFileAttributesA((std::string(dir) + "\\winter\\iarna.img").c_str()) != INVALID_FILE_ATTRIBUTES; }
+static void winterHook() { SYSTEMTIME t; GetLocalTime(&t); Set::hasWinter = winterFile(); if (!Set::hasWinter || !Set::on("winter", true) || (t.wMonth > 2 && t.wMonth < 12)) return; if (!callAt(0x5B8310, 0x5B6170, (void*)hDir, oDir)) lg("iarna: codul e altul"); }
+#else
+static void skyTick() {} static void winterTick() {}
+#endif
 static DWORD WINAPI wait(void*) {
   if (!gameOk()) { lg("jocul nu e GTA SA 1.0 US, pluginul sta oprit"); return 0; } lg("plugin pornit"); int tries = 0; DWORD since = 0;
   for (;; Sleep(200)) { if (state() < 7 || !samp()) { if (state() < 5 || !dev() || !pEarly.go()) { since = 0; continue; } } if (!since) { since = GetTickCount(); continue; } auto d = dev(); if (!d) continue; void** v = *(void***)d; if (IsBadReadPtr(v, 80)) continue; bool known = false; for (int i = 0; i < hn; i++) known |= hs[i].v == v;
@@ -271,6 +294,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID) { if (r == DLL_PROCESS_ATTACH)
 #ifdef TEST
     if (Set::windowed() && pWin.go() && !Set::hookD3D()) lg("fereastra: nu gasesc Direct3D");
 #else
-    Set::picked = [] { lg("rezolutie aleasa: %dx%d", Set::rw, Set::rh); if (Set::windowed() && pWin.go() && !Set::hookD3D()) lg("fereastra: nu gasesc Direct3D"); };
+    Set::picked = [] { lg("rezolutie aleasa: %dx%d", Set::rw, Set::rh); winterHook(); if (Set::windowed() && pWin.go() && !Set::hookD3D()) lg("fereastra: nu gasesc Direct3D"); };
 #endif
     } mainTid = GetCurrentThreadId(); CloseHandle(CreateThread(0, 0, wait, 0, 0, 0)); CloseHandle(CreateThread(0, 0, watch, 0, 0, 0)); } if (r == DLL_PROCESS_DETACH && !crashed) for (auto p : probes()) p->end(); return TRUE; }
