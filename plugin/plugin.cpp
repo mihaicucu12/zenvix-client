@@ -28,13 +28,16 @@ static void lockMouse(bool on) {
 }
 static void push(LONG t, LONG x, LONG y, LONG w, LONG l) { if (!S || S->inW - S->inR >= 500) return; LONG m = 0; if (GetKeyState(VK_SHIFT) < 0) m |= 2; if (GetKeyState(VK_CONTROL) < 0) m |= 4; if (GetKeyState(VK_MENU) < 0) m |= 8; if (GetAsyncKeyState(VK_LBUTTON) < 0) m |= 16; ZxEv e = { t, x, y, w, l, m }; S->in[S->inW & 511] = e; InterlockedIncrement(&S->inW); }
 static void js(const std::string& c) { if (!S || c.size() > 4000 || S->jsW - S->jsR >= 16) return; strcpy(S->js[S->jsW & 15], c.c_str()); InterlockedIncrement(&S->jsW); }
-static int mx, my;
+static int mx, my; static bool wmMouse, dn[2]; static int bw, bh;
+static void click(int i, bool d) { static DWORD tc; static int cnt, cx, cy; if (d == dn[i]) return; dn[i] = d; if (d) { DWORD t = GetTickCount(); cnt = t - tc < 400 && abs(cx - mx) < 5 && abs(cy - my) < 5 ? cnt % 3 + 1 : 1; tc = t; cx = mx; cy = my; } push(d ? EV_DOWN : EV_UP, mx, my, i, cnt); }
+static void moveTo(int x, int y) { RECT r; if (!GetClientRect(wnd, &r) || r.right < 1 || r.bottom < 1) return; x = x * bw / r.right; y = y * bh / r.bottom; x = x < 0 ? 0 : x >= bw ? bw - 1 : x; y = y < 0 ? 0 : y >= bh ? bh - 1 : y; if (x != mx || y != my) { mx = x; my = y; push(EV_MOVE, x, y, 0, 0); } }
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
   if (shown) switch (m) {
     case WM_KEYDOWN: push(EV_KEYDOWN, 0, 0, w, l); return 0; case WM_KEYUP: push(EV_KEYUP, 0, 0, w, l); return 0;
     case WM_CHAR: { wchar_t c = (wchar_t)w; if (!IsWindowUnicode(h)) { char a = (char)w; MultiByteToWideChar(CP_ACP, 0, &a, 1, &c, 1); } push(EV_CHAR, 0, 0, c, l); return 0; }
     case WM_MOUSEWHEEL: push(EV_WHEEL, mx, my, (short)HIWORD(w), 0); return 0;
-    case WM_MOUSEMOVE: case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_MBUTTONDOWN: case WM_MBUTTONUP: return 0;
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_LBUTTONUP: case WM_RBUTTONDOWN: case WM_RBUTTONUP: wmMouse = true; moveTo((short)LOWORD(l), (short)HIWORD(l)); click(m == WM_RBUTTONDOWN || m == WM_RBUTTONUP, m != WM_LBUTTONUP && m != WM_RBUTTONUP); return 0;
+    case WM_MOUSEMOVE: case WM_MBUTTONDOWN: case WM_MBUTTONUP: return 0;
     case WM_SETCURSOR: SetCursor(0); return TRUE; }
   return CallWindowProcA(oldProc, h, m, w, l);
 }
@@ -49,6 +52,7 @@ static bool start(int w, int h) {
 #endif
   std::string d = std::string(dir) + "\\ZenvixUI", page = "file:///" + d + "/login.html"; for (char& c : page) if (c == '\\') c = '/';
   SetEnvironmentVariableA("ZX_CEF", cef); SetEnvironmentVariableA("ZX_SHM", n); SetEnvironmentVariableA("ZX_PAGE", page.c_str()); sprintf(b, "%lu", GetCurrentProcessId()); SetEnvironmentVariableA("ZX_PID", b);
+  SetEnvironmentVariableA("ZX_LOG", (d + "\\cef.log").c_str());
   STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; std::string exe = d + "\\ZenvixUI.exe"; std::string cmd = "\"" + exe + "\"";
   if (!CreateProcessA(exe.c_str(), &cmd[0], 0, 0, FALSE, CREATE_NO_WINDOW, 0, d.c_str(), &si, &pi)) { lg("nu porneste %s (%lu)", exe.c_str(), GetLastError()); return false; }
   CloseHandle(pi.hThread); ui = pi.hProcess; lg("browser pornit, %dx%d", w, h); return true;
@@ -63,10 +67,8 @@ static void messages() {
 struct Vx { float x, y, z, r; DWORD c; float u, v; }; struct Vc { float x, y, z, r; DWORD c; };
 static IDirect3DTexture9* tex; static LONG last = -1; static int step; static DWORD tState;
 static void input(int w, int h) {
-  POINT p; RECT r; if (!GetCursorPos(&p) || !ScreenToClient(wnd, &p) || !GetClientRect(wnd, &r) || r.right < 1 || r.bottom < 1) return; int x = p.x * w / r.right, y = p.y * h / r.bottom; x = x < 0 ? 0 : x >= w ? w - 1 : x; y = y < 0 ? 0 : y >= h ? h - 1 : y;
-  if (x != mx || y != my) { mx = x; my = y; push(EV_MOVE, x, y, 0, 0); }
-  static bool dn[2]; static DWORD tc; static int cnt, cx, cy; if (GetForegroundWindow() != wnd) return;
-  for (int i = 0; i < 2; i++) { bool d = GetAsyncKeyState(i ? VK_RBUTTON : VK_LBUTTON) < 0; if (d == dn[i]) continue; dn[i] = d; if (d) { DWORD t = GetTickCount(); cnt = t - tc < 400 && abs(cx - x) < 5 && abs(cy - y) < 5 ? cnt % 3 + 1 : 1; tc = t; cx = x; cy = y; } push(d ? EV_DOWN : EV_UP, x, y, i, cnt); }
+  POINT p; bw = w; bh = h; if (GetForegroundWindow() != wnd) return; if (GetCursorPos(&p) && ScreenToClient(wnd, &p)) moveTo(p.x, p.y);
+  if (!wmMouse) for (int i = 0; i < 2; i++) click(i, GetAsyncKeyState(i ? VK_RBUTTON : VK_LBUTTON) < 0); // daca jocul inghite mesajele de click
 }
 static void draw(IDirect3DDevice9* d) {
   if (!tex && FAILED(d->CreateTexture(S->w, S->h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, 0))) return;
