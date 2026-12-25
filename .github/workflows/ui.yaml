@@ -13,7 +13,7 @@ jobs:
           curl -sSfL -o cef.tar.bz2 "https://cef-builds.spotifycdn.com/cef_binary_$(echo $V | sed 's/+/%2B/g')_windows32_minimal.tar.bz2"
           echo "490853c442a2008a9e88c33ea05fbfa55d716a54254f2b526e3371961b65adcb  cef.tar.bz2" | sha256sum -c
           tar xjf cef.tar.bz2 && mv cef_binary_* cef
-      - run: cmake -S ui -B b -A Win32 -DCEF_ROOT="$PWD/cef" && cmake --build b --config Release --target ZenvixUI -- /m
+      - run: cmake -S ui -B b -A Win32 -DCEF_ROOT="$PWD/cef" && cmake --build b --config Release --target ZenvixUI --parallel
         shell: bash
       - name: Release
         shell: bash
