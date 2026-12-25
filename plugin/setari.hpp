@@ -28,9 +28,11 @@ namespace Set {
     return std::string(b) + l + "]}"; }
 #ifndef TEST
   static void poke(DWORD a, const void* d, int n) { DWORD o; if (!VirtualProtect((void*)a, n, PAGE_EXECUTE_READWRITE, &o)) return; memcpy((void*)a, d, n); VirtualProtect((void*)a, n, o, &o); FlushInstructionCache(GetCurrentProcess(), (void*)a, n); }
-  static bool early() { // inainte sa porneasca jocul: il trimit pe cautarea lui obisnuita (800x600), dar cu rezolutia noastra
-    static const BYTE a[] = { 0xBD, 0x20, 0x03, 0, 0, 0xBB, 0x58, 0x02, 0, 0 }, j[] = { 0x0F, 0x84, 0xA9, 0, 0, 0 }; if (memcmp((void*)0x746362, a, 10) || memcmp((void*)0x7462B3, j, 6)) return false; int w, h; size(w, h);
-    poke(0x746363, &w, 4); poke(0x746368, &h, 4); BYTE n[] = { 0x90, 0xE9, 0xA9, 0, 0, 0 }; poke(0x7462B3, n, 6); BYTE s[] = { 0xEB }; if (*(BYTE*)0x7462AB == 0x0F) { BYTE q[] = { 0x90, 0xE9, 0xB1, 0, 0, 0 }; poke(0x7462AB, q, 6); } (void)s; return true; }
+  // Rezolutia se calculeaza cand jocul isi alege ecranul (pe firul lui), nu la incarcarea DLL-ului, unde Windows poate ramane blocat.
+  static int rw = 800, rh = 600; static void calc() { size(rw, rh); } static void (*fcalc)() = calc;
+  __attribute__((naked)) static void pick() { __asm__ __volatile__("pushal\n pushfl\n movl %%esp,%%ebp\n andl $-16,%%esp\n call *%2\n movl %%ebp,%%esp\n popfl\n popal\n movl %0,%%ebp\n movl %1,%%ebx\n ret" : : "m"(rw), "m"(rh), "m"(fcalc)); }
+  static bool early() { static const BYTE a[] = { 0xBD, 0x20, 0x03, 0, 0, 0xBB, 0x58, 0x02, 0, 0 }, j[] = { 0x0F, 0x84, 0xA9, 0, 0, 0 }; if (memcmp((void*)0x746362, a, 10) || memcmp((void*)0x7462B3, j, 6) || *(BYTE*)0x7462AB != 0x0F) return false;
+    BYTE c[10] = { 0xE8, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 }; *(int*)(c + 1) = (int)((DWORD)pick - (0x746362 + 5)); poke(0x746362, c, 10); BYTE n[] = { 0x90, 0xE9, 0xA9, 0, 0, 0 }, q[] = { 0x90, 0xE9, 0xB1, 0, 0, 0 }; poke(0x7462B3, n, 6); poke(0x7462AB, q, 6); return true; }
   static void apply(const std::string& k) { bool all = k.empty(); auto is = [&](const char* n) { return all ? v.count(n) != 0 : k == n; };
     if (is("brightness")) { int d = (int)(c01(num("brightness", .67f)) * 384); *(int*)0xBA6784 = d; ((void(__thiscall*)(void*, float, int))0x747200)((void*)0xC92134, d / 512.f, 1); }
     if (is("drawdist")) { float d = c01(num("drawdist", 1)) * .875f + .925f; *(float*)0x8CD800 = d; *(float*)0xBA6788 = d; }

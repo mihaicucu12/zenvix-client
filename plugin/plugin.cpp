@@ -1,6 +1,7 @@
 // zenvix.asi: tot RPG-ul Zenvix peste joc (pagini, desen, taste, scripturi). Nu modifica fisierele SA-MP.
 #include <winsock2.h>
 #include <windows.h>
+#include <tlhelp32.h>
 #include <d3d9.h>
 #include <gdiplus.h>
 #include <cstdio>
@@ -237,7 +238,7 @@ static void detour(void* f) {
   tramp = (PRESENT)t; DWORD k; if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &k)) return; BYTE j[5] = { 0xE9 }; *(DWORD*)(j + 1) = (DWORD)dPresent - (DWORD)(p + 5); memcpy(p, j, 5); VirtualProtect(p, 5, k, &k); FlushInstructionCache(GetCurrentProcess(), p, 5); }
 static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) {
   Hook* h = find(d); static bool in; if (!in) { in = true; bool ok = d->TestCooperativeLevel() == D3D_OK;
-    if (depth == 0) { if (pWin.st == 1 || pWin.st == 2) Set::keepWindow(BW, BH); if (!alive) lg("primul cadru"); alive = GetTickCount() | 1; drawn = false; if (ok) { probeTick();
+    if (depth == 0) { if (pWin.st == 1 || pWin.st == 2) Set::keepWindow(BW, BH); if (!alive) { lg("primul cadru"); FILE* o = fopen((std::string(dir) + "\\logs\\pornit.txt").c_str(), "w"); if (o) { fprintf(o, "%lu", GetCurrentProcessId()); fclose(o); } } alive = GetTickCount() | 1; drawn = false; if (ok) { probeTick();
 #ifdef TEST
       if (getenv("ZXPOST")) { float a[9] = { 1, 1.1f, .1f, 1.6f, .98f, 1, 1.04f, .45f, .55f }; Set::pon = true; memcpy(Set::P, a, sizeof a); }
 #endif
@@ -254,10 +255,12 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS* e) { // daca pica ceva, scriu in ju
 static void term() { const char* w = "?"; try { throw; } catch (const std::exception& e) { w = e.what(); } catch (...) {} lg("CADERE: exceptie C++ %s", w); ExitProcess(3); }
 // daca jocul nu ajunge la prima imagine, scriu in ce loc sta firul principal
 static DWORD mainTid; static const char* modAt(DWORD a, DWORD& off) { static char m[MAX_PATH]; HMODULE h = 0; strcpy(m, "?"); off = a; if (a > 0x10000 && GetModuleHandleExA(6, (LPCSTR)a, &h) && h) { GetModuleFileNameA(h, m, MAX_PATH); off = a - (DWORD)h; } const char* b = strrchr(m, '\\'); return b ? b + 1 : m; }
-static DWORD WINAPI watch(void*) {
-  for (int k = 0; k < 4; k++) { Sleep(k ? 1500 : 7000); if (alive || state() >= 7) return 0; HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, mainTid); if (!t) { lg("blocat: nu gasesc firul principal"); return 0; }
-    CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_CONTROL; DWORD st[600]; SIZE_T got = 0; if (SuspendThread(t) == (DWORD)-1) { CloseHandle(t); return 0; } BOOL ok = GetThreadContext(t, &c); if (ok) { MEMORY_BASIC_INFORMATION i; if (VirtualQuery((void*)c.Esp, &i, sizeof i) && i.State == MEM_COMMIT) { got = (DWORD)i.BaseAddress + i.RegionSize - c.Esp; if (got > sizeof st) got = sizeof st; memcpy(st, (void*)c.Esp, got); } } ResumeThread(t); CloseHandle(t);
-    if (!ok) continue; DWORD off; const char* m = modAt(c.Eip, off); std::string l = m; char b[64]; sprintf(b, "+%lX", off); l += b; int n = 0; for (SIZE_T i = 0; i < got / 4 && n < 14; i++) { DWORD v = st[i]; MEMORY_BASIC_INFORMATION q; if (v < 0x401000 || !VirtualQuery((void*)v, &q, sizeof q) || !(q.Protect & 0xF0)) continue; std::string mm = modAt(v, off); sprintf(b, "+%lX", off); l += " < " + mm + b; n++; } lg("blocat la pornire (stare %d, samp %d): %s", state(), samp(), l.c_str()); }
+static void lgb(const char* s) { lg("%s", s); FILE* o = fopen((std::string(dir) + "\\logs\\blocat.log").c_str(), "a"); if (o) { SYSTEMTIME t; GetLocalTime(&t); fprintf(o, "[%02d:%02d:%02d] %s\n", t.wHour, t.wMinute, t.wSecond, s); fclose(o); } }
+static DWORD WINAPI watch(void*) { // toate firele jocului: unde stau
+  for (int k = 0; k < 3; k++) { Sleep(k ? 1500 : 7000); if (alive) return 0; char b[400]; sprintf(b, "blocat la pornire: stare %d, samp %d, ecran %p, fereastra %p", state(), samp(), (void*)dev(), (void*)FindWindowA(0, "GTA: San Andreas")); lgb(b);
+    HANDLE sn = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0); THREADENTRY32 e; e.dwSize = sizeof e; int shownT = 0; if (sn != INVALID_HANDLE_VALUE) { for (BOOL ok = Thread32First(sn, &e); ok && shownT < 12; ok = Thread32Next(sn, &e)) { if (e.th32OwnerProcessID != GetCurrentProcessId() || e.th32ThreadID == GetCurrentThreadId()) continue; HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, e.th32ThreadID); if (!t) continue; shownT++;
+        CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_CONTROL; static DWORD st[700]; SIZE_T got = 0; if (SuspendThread(t) == (DWORD)-1) { CloseHandle(t); continue; } BOOL g = GetThreadContext(t, &c); if (g) { MEMORY_BASIC_INFORMATION i; if (VirtualQuery((void*)c.Esp, &i, sizeof i) && i.State == MEM_COMMIT) { got = (DWORD)i.BaseAddress + i.RegionSize - c.Esp; if (got > sizeof st) got = sizeof st; memcpy(st, (void*)c.Esp, got); } } ResumeThread(t); CloseHandle(t); if (!g) continue;
+        DWORD off; std::string l = "  fir " + std::to_string(e.th32ThreadID) + ": " + modAt(c.Eip, off); sprintf(b, "+%lX", off); l += b; int n = 0; for (SIZE_T i = 0; i < got / 4 && n < 12; i++) { DWORD v = st[i]; MEMORY_BASIC_INFORMATION q; if (v < 0x401000 || !VirtualQuery((void*)v, &q, sizeof q) || q.State != MEM_COMMIT || !(q.Protect & 0xF0)) continue; std::string mm = modAt(v, off); sprintf(b, "+%lX", off); l += " < " + mm + b; n++; } lgb(l.c_str()); } CloseHandle(sn); } }
   return 0; }
 static DWORD WINAPI wait(void*) {
   if (!gameOk()) { lg("jocul nu e GTA SA 1.0 US, pluginul sta oprit"); return 0; } lg("plugin pornit"); int tries = 0; DWORD since = 0;
