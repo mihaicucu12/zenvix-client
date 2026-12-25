@@ -17,7 +17,7 @@ struct Plat {
   virtual bool los(const float*, bool, bool, bool, bool, float*) = 0; virtual float ground(float, float, float) = 0; virtual void setpos(float, float, float) {} virtual void setrot(float) {} virtual void setvel(float, float, float) {}
   virtual void marker(int id, int type, float x, float y, float z, float s, int r, int g, int b, int a) {} virtual void sound(int) {} virtual void palette(int, int) {} virtual void handling(int, lua_State*, int) {} virtual void spawned() {}
   virtual int objnew(int, float, float, float, float) { return 0; } virtual void objpos(int, float, float, float, float) {} virtual void objdel(int) {} virtual void preview(int, const int*) {}
-  virtual int font(const std::string&, float, bool, bool) = 0; virtual void textsize(const std::string&, float, int, float&, float&) = 0; virtual void imgsize(const std::string&, int& w, int& h) = 0; virtual int rtnew(int, int, bool) { return 0; } virtual void rtdel(int) {}
+  virtual int font(const std::string&, float, bool, bool) = 0; virtual void textsize(const std::string&, float, int, float&, float&) = 0; virtual void imgsize(const std::string&, int& w, int& h) = 0; virtual int rtnew(int, int, bool) { return 0; } virtual void rtdel(int) {} virtual void hud(bool radar, bool rest, bool name) {}
 };
 struct CLua {
   lua_State* L = nullptr; Plat* P = nullptr; std::vector<DCmd> draw; bool dead = false; static CLua*& me() { static CLua* m; return m; }
@@ -60,7 +60,7 @@ struct CLua {
     reg(L, "cam", [](lua_State* L) -> int { float o[6]; PP->cam(o); for (int i = 0; i < 6; i++) lua_pushnumber(L, o[i]); return 6; });
     reg(L, "setcam", [](lua_State* L) -> int { float o[6]; for (int i = 0; i < 6; i++) o[i] = N(L, i + 1); PP->setcam(o); return 0; });
     reg(L, "camback", [](lua_State* L) -> int { PP->camback(); return 0; });
-    reg(L, "los", [](lua_State* L) -> int { float a[6], o[3]; for (int i = 0; i < 6; i++) a[i] = N(L, i + 1); if (!PP->los(a, lua_toboolean(L, 7), lua_toboolean(L, 8), lua_toboolean(L, 9), lua_toboolean(L, 10), o)) return 0; lua_pushboolean(L, 1); for (int i = 0; i < 3; i++) lua_pushnumber(L, o[i]); return 4; });
+    reg(L, "los", [](lua_State* L) -> int { float a[6], o[6] = { 0, 0, 0, 0, 0, 1 }; for (int i = 0; i < 6; i++) a[i] = N(L, i + 1); if (!PP->los(a, lua_toboolean(L, 7), lua_toboolean(L, 8), lua_toboolean(L, 9), lua_toboolean(L, 10), o)) return 0; lua_pushboolean(L, 1); for (int i = 0; i < 6; i++) lua_pushnumber(L, o[i]); return 7; });
     reg(L, "ground", [](lua_State* L) -> int { lua_pushnumber(L, PP->ground(N(L, 1), N(L, 2), N(L, 3))); return 1; });
     reg(L, "setpos", [](lua_State* L) -> int { PP->setpos(N(L, 1), N(L, 2), N(L, 3)); return 0; });
     reg(L, "setrot", [](lua_State* L) -> int { PP->setrot(N(L, 1)); return 0; });
@@ -78,6 +78,7 @@ struct CLua {
     reg(L, "textsize", [](lua_State* L) -> int { float w, h; PP->textsize(S(L, 1), N(L, 2), (int)N(L, 3), w, h); lua_pushnumber(L, w); lua_pushnumber(L, h); return 2; });
     reg(L, "imgsize", [](lua_State* L) -> int { int w = 0, h = 0; PP->imgsize(S(L, 1), w, h); lua_pushnumber(L, w); lua_pushnumber(L, h); return 2; });
     reg(L, "rtnew", [](lua_State* L) -> int { int i = PP->rtnew((int)N(L, 1), (int)N(L, 2), lua_toboolean(L, 3)); if (!i) return 0; lua_pushnumber(L, i); return 1; });
+    reg(L, "hud", [](lua_State* L) -> int { PP->hud(lua_toboolean(L, 1), lua_toboolean(L, 2), lua_toboolean(L, 3)); return 0; });
     reg(L, "rtdel", [](lua_State* L) -> int { PP->rtdel((int)N(L, 1)); return 0; });
     reg(L, "rtset", [](lua_State* L) -> int { auto& d = cmd('t'); d.i = (int)N(L, 1); d.b1 = lua_toboolean(L, 2); return 0; });
     reg(L, "rect", [](lua_State* L) -> int { auto& d = cmd('r'); for (int i = 0; i < 4; i++) d.a[i] = N(L, i + 1); d.c = C(L, 5); return 0; });
