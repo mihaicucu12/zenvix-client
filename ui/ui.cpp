@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <string>
 #include <algorithm>
+#include <filesystem>
 #include "include/cef_app.h"
 #include "include/cef_client.h"
 #include "include/cef_browser.h"
@@ -18,6 +19,9 @@ struct App : CefApp, CefRenderProcessHandler {
 struct Client : CefClient, CefRenderHandler, CefLifeSpanHandler, CefLoadHandler, CefDisplayHandler, CefRequestHandler {
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; } CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; } CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; } CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; } CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   void GetViewRect(CefRefPtr<CefBrowser>, CefRect& r) override { r = CefRect(0, 0, S->w, S->h); }
+  bool GetScreenInfo(CefRefPtr<CefBrowser>, CefScreenInfo& i) override { CefRect r(0, 0, S->w, S->h); i.Set(1.0f, 32, 8, false, r, r); return true; }
+  bool GetScreenPoint(CefRefPtr<CefBrowser>, int x, int y, int& sx, int& sy) override { sx = x; sy = y; return true; }
+  bool GetRootScreenRect(CefRefPtr<CefBrowser>, CefRect& r) override { r = CefRect(0, 0, S->w, S->h); return true; }
   void OnPaint(CefRefPtr<CefBrowser>, PaintElementType t, const RectList&, const void* b, int w, int h) override {
     if (t != PET_VIEW || w != S->w || h != S->h) return;
     if (WaitForSingleObject(mtx, 100) != WAIT_OBJECT_0) return; memcpy(S->px, b, (size_t)w * h * 4); ReleaseMutex(mtx); InterlockedIncrement(&S->frame); }
@@ -44,10 +48,11 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
   std::wstring name = env(L"ZX_SHM"), page = env(L"ZX_PAGE"), data = env(L"LOCALAPPDATA") + L"\\Zenvix\\sampui"; DWORD pid = _wtoi(env(L"ZX_PID").c_str());
   HANDLE game = OpenProcess(SYNCHRONIZE, FALSE, pid), map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name.c_str()); if (!game || !map) return 3;
   S = (ZxShm*)MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, 0); if (!S || S->magic != ZX_MAGIC) return 4; mtx = OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, (name + L"_m").c_str()); if (!mtx) return 5;
+  { std::error_code ec; for (auto& e : std::filesystem::directory_iterator(data, ec)) { std::error_code x; std::filesystem::remove_all(e.path(), x); } data += L"\\" + std::to_wstring(pid); std::filesystem::create_directories(data, ec); } // resturi de la porniri vechi
   wchar_t self[MAX_PATH]; GetModuleFileNameW(0, self, MAX_PATH);
-  CefSettings s; s.no_sandbox = true; s.windowless_rendering_enabled = true; s.log_severity = LOGSEVERITY_DISABLE; CefString(&s.browser_subprocess_path) = self; CefString(&s.resources_dir_path) = cef; CefString(&s.locales_dir_path) = cef + L"\\cef\\locales"; CefString(&s.root_cache_path) = data; CefString(&s.locale) = "en-US";
+  CefSettings s; s.no_sandbox = true; s.windowless_rendering_enabled = true; { std::wstring lf = env(L"ZX_LOG"); if (lf.empty()) s.log_severity = LOGSEVERITY_DISABLE; else CefString(&s.log_file) = lf; } CefString(&s.browser_subprocess_path) = self; CefString(&s.resources_dir_path) = cef; CefString(&s.locales_dir_path) = cef + L"\\cef\\locales"; CefString(&s.root_cache_path) = data; CefString(&s.locale) = "en-US";
   if (!CefInitialize(args, s, app, nullptr)) return 6;
-  { CefWindowInfo w; w.SetAsWindowless(nullptr); CefBrowserSettings b; b.windowless_frame_rate = 40; b.background_color = 0; CefBrowserHost::CreateBrowser(w, new Client, page, b, nullptr, nullptr); }
+  { CefWindowInfo w; w.SetAsWindowless(CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, S->w, S->h, 0, 0, inst, 0)); CefBrowserSettings b; b.windowless_frame_rate = 40; b.background_color = 0; CefBrowserHost::CreateBrowser(w, new Client, page, b, nullptr, nullptr); }
   bool asked = false; DWORD t0 = 0; LONG vis = -1;
   while (!closed_) { CefDoMessageLoopWork(); if (B && !asked) { if (S->visible != vis) { vis = S->visible; B->GetHost()->WasHidden(!vis && S->ready); if (vis) { B->GetHost()->SetFocus(true); B->GetHost()->Invalidate(PET_VIEW); } } input(); }
     if (!asked && WaitForSingleObject(game, 0) == WAIT_OBJECT_0) { asked = true; t0 = GetTickCount(); if (B) B->GetHost()->CloseBrowser(true); else break; } if (asked && GetTickCount() - t0 > 4000) TerminateProcess(GetCurrentProcess(), 0); Sleep(4); }
