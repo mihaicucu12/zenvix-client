@@ -83,10 +83,11 @@ static void grab(IDirect3DDevice9* d) { // imaginea jocului, inainte sa deseneze
   if (!clean && SUCCEEDED(d->CreateTexture(q.Width, q.Height, 1, D3DUSAGE_RENDERTARGET, q.Format, D3DPOOL_DEFAULT, &clean, 0))) clean->GetSurfaceLevel(0, &cleanS);
   if (cleanS) haveClean = SUCCEEDED(d->StretchRect(b, 0, cleanS, 0, D3DTEXF_NONE)); b->Release(); }
 static void draw(IDirect3DDevice9* d) {
+  static bool said, bad;
   if (!tex && FAILED(d->CreateTexture(S->w, S->h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, 0))) return;
   if (S->frame != last && WaitForSingleObject(mtx, 0) == WAIT_OBJECT_0) { D3DLOCKED_RECT r; if (SUCCEEDED(tex->LockRect(0, &r, 0, 0))) { last = S->frame; for (int y = 0; y < S->h; y++) memcpy((char*)r.pBits + y * r.Pitch, S->px + y * S->w * 4, S->w * 4); tex->UnlockRect(0); } ReleaseMutex(mtx); }
   if (last < 1) return; IDirect3DStateBlock9* sb = 0; IDirect3DSurface9 *bb = 0, *rt = 0; if (FAILED(d->CreateStateBlock(D3DSBT_ALL, &sb))) return; D3DSURFACE_DESC q; d->GetRenderTarget(0, &rt); d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb); if (bb) { d->SetRenderTarget(0, bb); bb->GetDesc(&q); }
-  if (bb && SUCCEEDED(d->BeginScene())) {
+  HRESULT bs = bb ? d->BeginScene() : E_FAIL; if (FAILED(bs) && !bad) { bad = true; lg("BeginScene %lx, desenez in scena deschisa", bs); } if (bb) { if (!said) { said = true; lg("prima desenare, %ux%u, strat curat: %d", q.Width, q.Height, haveClean); }
     D3DVIEWPORT9 v = { 0, 0, q.Width, q.Height, 0, 1 }; d->SetViewport(&v); d->SetPixelShader(0); d->SetVertexShader(0); d->SetStreamSource(0, 0, 0, 0);
     DWORD rs[][2] = { { D3DRS_ALPHABLENDENABLE, 1 }, { D3DRS_SEPARATEALPHABLENDENABLE, 0 }, { D3DRS_BLENDOP, D3DBLENDOP_ADD }, { D3DRS_SRCBLEND, D3DBLEND_ONE }, { D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA }, { D3DRS_ALPHATESTENABLE, 0 }, { D3DRS_ZENABLE, 0 }, { D3DRS_ZWRITEENABLE, 0 }, { D3DRS_CULLMODE, D3DCULL_NONE }, { D3DRS_LIGHTING, 0 }, { D3DRS_FOGENABLE, 0 }, { D3DRS_STENCILENABLE, 0 }, { D3DRS_SCISSORTESTENABLE, 0 }, { D3DRS_FILLMODE, D3DFILL_SOLID }, { D3DRS_SHADEMODE, D3DSHADE_GOURAUD }, { D3DRS_COLORWRITEENABLE, 7 }, { D3DRS_SRGBWRITEENABLE, 0 }, { D3DRS_CLIPPLANEENABLE, 0 }, { D3DRS_TEXTUREFACTOR, 0xFFFFFFFF } }; for (auto& s : rs) d->SetRenderState((D3DRENDERSTATETYPE)s[0], s[1]);
     d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1); d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE); d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1); d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE); d->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0); d->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, 0); d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE); d->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
@@ -95,7 +96,7 @@ static void draw(IDirect3DDevice9* d) {
     d->SetTexture(0, tex); d->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1); d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, a, sizeof(Vx));
     d->SetTexture(0, 0); d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE); d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE); d->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
     for (int k = 0; k < 2; k++) { float o = k ? 0 : -1.5f, z = k ? 1 : 1.18f, X = mx + o, Y = my + o * 1.6f; DWORD c = k ? 0xFFFFFFFF : 0xFF00A0E0; Vc t[6] = { { X, Y, 0, 1, c }, { X + 13 * z, Y + 13.5f * z, 0, 1, c }, { X, Y + 19 * z, 0, 1, c }, { X + 4 * z, Y + 13 * z, 0, 1, c }, { X + 11 * z, Y + 21 * z, 0, 1, c }, { X + 7 * z, Y + 22.5f * z, 0, 1, c } }; d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, t, sizeof(Vc)); }
-    d->EndScene(); }
+    if (SUCCEEDED(bs)) d->EndScene(); }
   sb->Apply(); sb->Release(); if (rt) { d->SetRenderTarget(0, rt); rt->Release(); sb = 0; } if (bb) bb->Release();
 }
 static void frame(IDirect3DDevice9* d) {
@@ -114,12 +115,21 @@ static Hook* find(void* d) { void** v = *(void***)d; for (int i = 0; i < hn; i++
 static void put(void** v, int i, void* f, Slot& s) { if (v[i] == f || s.n >= 6) return; s.o[s.n] = v[i]; s.n++; DWORD k; VirtualProtect(v + i, 4, PAGE_EXECUTE_READWRITE, &k); v[i] = f; VirtualProtect(v + i, 4, k, &k); }
 static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*); static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
 static void install(void** v) { Hook* h = 0; for (int i = 0; i < hn; i++) if (hs[i].v == v) h = &hs[i]; if (!h) { if (hn >= 8) return; h = &hs[hn]; h->v = v; } put(v, 16, (void*)hReset, h->re); put(v, 17, (void*)hPresent, h->pr); if (h == &hs[hn]) hn++; }
+// ---- legat chiar de functia Present din Direct3D: prinde imaginea dupa ce SA-MP si-a desenat interfata, oricum ar fi chemata
+static PRESENT tramp; static volatile LONG hits; static int misses; static bool below;
+static int len(const BYTE* p) { int n = 0; while (n < 5) { const BYTE* c = p + n; if (c[0] == 0xE9 && n == 0) return 5; if (c[0] == 0x8B && (c[1] == 0xFF || c[1] == 0xEC)) n += 2; else if (c[0] == 0x89 && c[1] == 0xE5) n += 2; else if (c[0] >= 0x50 && c[0] <= 0x57) n += 1; else if (c[0] == 0x6A) n += 2; else if (c[0] == 0xB8 || c[0] == 0xA1 || c[0] == 0x68) n += 5; else if (c[0] == 0x83 && (c[1] == 0xEC || c[1] == 0xE4)) n += 3; else if (c[0] == 0x81 && c[1] == 0xEC) n += 6; else if (c[0] == 0x8B && (c[1] & 0xC7) == 0x45) n += 3; else return 0; } return n; }
+static HRESULT STDMETHODCALLTYPE dPresent(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) { static bool in; InterlockedIncrement(&hits); if (!in && shown && !drawn) { in = true; if (d->TestCooperativeLevel() == D3D_OK) { drawn = true; draw(d); } in = false; } return tramp(d, a, b, c, e); }
+static void detour(void* f) {
+  BYTE* p = (BYTE*)f; int n = len(p); lg("Present: %02X %02X %02X %02X %02X %02X %02X %02X, %d octeti", p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], n); if (!n) return;
+  BYTE* t = (BYTE*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (!t) return;
+  if (p[0] == 0xE9) { t[0] = 0xE9; *(DWORD*)(t + 1) = *(DWORD*)(p + 1) + (DWORD)(p + 5) - (DWORD)(t + 5); } else { memcpy(t, p, n); t[n] = 0xE9; *(DWORD*)(t + n + 1) = (DWORD)(p + n) - (DWORD)(t + n + 5); }
+  tramp = (PRESENT)t; DWORD k; if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &k)) return; BYTE j[5] = { 0xE9 }; *(DWORD*)(j + 1) = (DWORD)dPresent - (DWORD)(p + 5); memcpy(p, j, 5); VirtualProtect(p, 5, k, &k); FlushInstructionCache(GetCurrentProcess(), p, 5); }
 static HRESULT STDMETHODCALLTYPE hPresent(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND c, const RGNDATA* e) {
   Hook* h = find(d); static bool in; if (!in) { in = true; bool ok = d->TestCooperativeLevel() == D3D_OK;
     if (depth == 0) { if (!alive) lg("primul cadru"); alive = GetTickCount() | 1; drawn = false; if (ok) { frame(d);
-      if (!realV && step >= 1) { IDirect3DTexture9* t = 0; IDirect3DDevice9* r = 0; if (SUCCEEDED(d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, 0))) { if (SUCCEEDED(t->GetDevice(&r))) { realV = *(void***)r; lg(realV == h->v ? "strat direct" : "strat peste SA-MP"); install(realV); r->Release(); } t->Release(); } }
-      grab(d); } }
-    if (ok && shown && !drawn && h->v == realV) { drawn = true; draw(d); }
+      if (!realV && step >= 1) { IDirect3DTexture9* t = 0; IDirect3DDevice9* r = 0; if (SUCCEEDED(d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, 0))) { if (SUCCEEDED(t->GetDevice(&r))) { realV = *(void***)r; lg(realV == h->v ? "strat direct" : "strat peste SA-MP"); detour(realV == h->v ? h->pr.o[0] : realV[17]); r->Release(); } t->Release(); } }
+      if (shown && !below) { if (hits) misses = 0; else if (++misses > 20) { below = true; lg("stratul de sus nu raspunde, desenez sub chat"); } } hits = 0;
+      if (below) { haveClean = false; if (shown) { drawn = true; draw(d); } } else grab(d); } }
     in = false; }
   PRESENT o = (PRESENT)h->pr.next(); h->pr.d++; depth++; HRESULT r = o(d, a, b, c, e); depth--; h->pr.d--; return r; }
 static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) { if (tex) { tex->Release(); tex = 0; last = -1; } if (cleanS) { cleanS->Release(); cleanS = 0; } if (clean) { clean->Release(); clean = 0; } haveClean = false; Hook* h = find(d); RESET o = (RESET)h->re.next(); h->re.d++; HRESULT r = o(d, p); h->re.d--; return r; }
