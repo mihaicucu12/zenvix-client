@@ -1,0 +1,64 @@
+// setarile din meniul Esc: rezolutie, luminozitate, distanta, mouse, sunet, efecte de imagine. Se tin in fisierul nostru, nu in gta_sa.set.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+#include "shaders.hpp"
+namespace Set {
+  static std::map<std::string, std::string> v; static std::string file; static bool dirty;
+  static void load(const std::string& f) { file = f; FILE* o = fopen(f.c_str(), "r"); if (!o) return; char b[256]; while (fgets(b, 256, o)) { char* e = strchr(b, '='); if (!e) continue; *e = 0; std::string s = e + 1; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back(); v[b] = s; } fclose(o); }
+  static void save() { if (!dirty || file.empty()) return; dirty = false; std::string t = file + ".nou"; FILE* o = fopen(t.c_str(), "w"); if (!o) return; for (auto& i : v) fprintf(o, "%s=%s\n", i.first.c_str(), i.second.c_str()); fclose(o); MoveFileExA(t.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING); }
+  static float num(const char* k, float d) { auto i = v.find(k); return i == v.end() ? d : (float)atof(i->second.c_str()); }
+  static bool on(const char* k, bool d) { auto i = v.find(k); return i == v.end() ? d : i->second == "true" || i->second == "1"; }
+  static float c01(float f) { return f != f ? 0 : f < 0 ? 0 : f > 1 ? 1 : f; }
+  static std::vector<std::pair<int, int>> modes() { std::set<std::pair<int, int>> s; DEVMODEA m; for (int i = 0; ; i++) { memset(&m, 0, sizeof m); m.dmSize = sizeof m; if (!EnumDisplaySettingsA(0, i, &m)) break; if (m.dmBitsPerPel == 32 && m.dmPelsWidth >= 800 && m.dmPelsHeight >= 600) s.insert({ (int)m.dmPelsWidth, (int)m.dmPelsHeight }); } return { s.begin(), s.end() }; }
+  static void size(int& w, int& h) { // ce rezolutie vreau: cea aleasa, altfel cea a ecranului; doar daca placa o are
+    w = h = 0; auto l = modes(); auto has = [&](int a, int b) { return std::find(l.begin(), l.end(), std::make_pair(a, b)) != l.end(); };
+    auto i = v.find("res"); if (i != v.end() && sscanf(i->second.c_str(), "%dx%d", &w, &h) == 2 && has(w, h)) return;
+    DEVMODEA m; memset(&m, 0, sizeof m); m.dmSize = sizeof m; if (EnumDisplaySettingsA(0, ENUM_REGISTRY_SETTINGS, &m) && has(m.dmPelsWidth, m.dmPelsHeight)) { w = m.dmPelsWidth; h = m.dmPelsHeight; return; } w = 800; h = 600; }
+  static std::string json(int bw, int bh) { char b[700]; std::string r, l; for (auto& m : modes()) { sprintf(b, "%s\"%dx%d\"", l.empty() ? "" : ",", m.first, m.second); l += b; } int w, h; size(w, h); if (!v.count("res")) { w = bw; h = bh; }
+    std::string look = v.count("look") ? v["look"] : ""; for (char& c : look) if (!isalnum((BYTE)c)) c = '_'; auto B = [](bool x) { return x ? "true" : "false"; };
+    sprintf(b, "{\"samp\":true,\"brightness\":%.3f,\"drawdist\":%.3f,\"fx\":%d,\"res\":\"%dx%d\",\"mouse\":%.3f,\"invert\":%s,\"steer\":%s,\"flymouse\":%s,\"master\":%.3f,\"sfx\":%.3f,\"radio\":%.3f,\"look\":\"%s\",\"sky\":\"\",\"resList\":[", c01(num("brightness", .67f)), c01(num("drawdist", 1)), (int)num("fx", 2), w, h, c01(num("mouse", .5f)), B(on("invert", false)), B(on("steer", false)), B(on("flymouse", false)), c01(num("master", 1)), c01(num("sfx", .8f)), c01(num("radio", .5f)), look.c_str());
+    return std::string(b) + l + "]}"; }
+#ifndef TEST
+  static void poke(DWORD a, const void* d, int n) { DWORD o; if (!VirtualProtect((void*)a, n, PAGE_EXECUTE_READWRITE, &o)) return; memcpy((void*)a, d, n); VirtualProtect((void*)a, n, o, &o); FlushInstructionCache(GetCurrentProcess(), (void*)a, n); }
+  static bool early() { // inainte sa porneasca jocul: il trimit pe cautarea lui obisnuita (800x600), dar cu rezolutia noastra
+    static const BYTE a[] = { 0xBD, 0x20, 0x03, 0, 0, 0xBB, 0x58, 0x02, 0, 0 }, j[] = { 0x0F, 0x84, 0xA9, 0, 0, 0 }; if (memcmp((void*)0x746362, a, 10) || memcmp((void*)0x7462B3, j, 6)) return false; int w, h; size(w, h);
+    poke(0x746363, &w, 4); poke(0x746368, &h, 4); BYTE n[] = { 0x90, 0xE9, 0xA9, 0, 0, 0 }; poke(0x7462B3, n, 6); BYTE s[] = { 0xEB }; if (*(BYTE*)0x7462AB == 0x0F) { BYTE q[] = { 0x90, 0xE9, 0xB1, 0, 0, 0 }; poke(0x7462AB, q, 6); } (void)s; return true; }
+  static void apply(const std::string& k) { bool all = k.empty(); auto is = [&](const char* n) { return all ? v.count(n) != 0 : k == n; };
+    if (is("brightness")) { int d = (int)(c01(num("brightness", .67f)) * 384); *(int*)0xBA6784 = d; ((void(__thiscall*)(void*, float, int))0x747200)((void*)0xC92134, d / 512.f, 1); }
+    if (is("drawdist")) { float d = c01(num("drawdist", 1)) * .875f + .925f; *(float*)0x8CD800 = d; *(float*)0xBA6788 = d; }
+    if (is("fx")) { int q = (int)num("fx", 2); *(BYTE*)0xA9AE54 = (BYTE)(q < 0 ? 0 : q > 3 ? 3 : q); }
+    if (is("mouse")) *(float*)0xB6EC1C = .000312f + c01(num("mouse", .5f)) * (.0025f * 2 - .000312f * 2);
+    if (is("invert")) *(BYTE*)0xBA6745 = on("invert", false) ? 0 : 1; if (is("steer")) *(BYTE*)0xC1CC02 = on("steer", false); if (is("flymouse")) *(BYTE*)0xC1CC03 = on("flymouse", false);
+    float m = c01(num("master", 1)); if (is("sfx") || is("master")) { BYTE x = (BYTE)(c01(num("sfx", .8f)) * m * 64); *(BYTE*)0xBA6797 = x; ((void(__thiscall*)(void*, int))0x506E10)((void*)0xB6BC90, x); }
+    if (is("radio") || is("master")) { BYTE x = (BYTE)(c01(num("radio", .5f)) * m * 64); *(BYTE*)0xBA6798 = x; ((void(__thiscall*)(void*, int))0x506DE0)((void*)0xB6BC90, x); } }
+#else
+  static bool early() { return true; } static void apply(const std::string&) {}
+#endif
+  static int put(const std::string& k, const std::string& val) { static const char* K[] = { "brightness", "drawdist", "fx", "res", "mouse", "invert", "steer", "flymouse", "master", "sfx", "radio", "look" }; bool ok = false; for (auto x : K) ok |= k == x; if (!ok || val.size() > 32 || val.find_first_of("\r\n=") != std::string::npos) return 0; v[k] = val; dirty = true; apply(k); return k == "res" ? 2 : 1; }
+
+  // ---- efectele de imagine: stilul culorilor si stralucirea, peste cadrul gata facut
+  static float P[9]; static bool pon; static IDirect3DTexture9 *src, *b1, *b2; static IDirect3DPixelShader9 *sp, *sb, *sl; static IDirect3DStateBlock9* st; static bool bad; static int cw, ch;
+  static void drop() { for (auto t : { &src, &b1, &b2 }) if (*t) { (*t)->Release(); *t = 0; } if (st) { st->Release(); st = 0; } }
+  static void post(IDirect3DDevice9* d) { if (!pon || bad) return; IDirect3DSurface9* bb = 0; if (FAILED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) return; D3DSURFACE_DESC q; bb->GetDesc(&q); int w = q.Width, h = q.Height, W = std::max(64, w / 4), H = std::max(64, h / 4); if (cw != w || ch != h) { drop(); cw = w; ch = h; }
+    if (!sp && (FAILED(d->CreatePixelShader(ps_post, &sp)) || FAILED(d->CreatePixelShader(ps_bright, &sb)) || FAILED(d->CreatePixelShader(ps_blur, &sl)))) bad = true;
+    if (!bad && !src && (FAILED(d->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, q.Format, D3DPOOL_DEFAULT, &src, 0)) || FAILED(d->CreateTexture(W, H, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &b1, 0)) || FAILED(d->CreateTexture(W, H, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &b2, 0)))) bad = true;
+    if (!bad) { if (!st) { if (FAILED(d->CreateStateBlock(D3DSBT_ALL, &st))) { st = 0; bad = true; } } else st->Capture(); }
+    if (bad) { drop(); bb->Release(); return; }
+    IDirect3DSurface9 *rt = 0, *ds = 0, *s0, *s1, *s2; d->GetRenderTarget(0, &rt); d->GetDepthStencilSurface(&ds); src->GetSurfaceLevel(0, &s0); b1->GetSurfaceLevel(0, &s1); b2->GetSurfaceLevel(0, &s2); d->SetDepthStencilSurface(0);
+    if (SUCCEEDED(d->StretchRect(bb, 0, s0, 0, D3DTEXF_NONE))) { HRESULT bs = d->BeginScene();
+      DWORD rs[][2] = { { D3DRS_ALPHABLENDENABLE, 0 }, { D3DRS_ALPHATESTENABLE, 0 }, { D3DRS_ZENABLE, 0 }, { D3DRS_ZWRITEENABLE, 0 }, { D3DRS_CULLMODE, D3DCULL_NONE }, { D3DRS_LIGHTING, 0 }, { D3DRS_FOGENABLE, 0 }, { D3DRS_STENCILENABLE, 0 }, { D3DRS_SCISSORTESTENABLE, 0 }, { D3DRS_FILLMODE, D3DFILL_SOLID }, { D3DRS_COLORWRITEENABLE, 15 }, { D3DRS_SRGBWRITEENABLE, 0 }, { D3DRS_CLIPPLANEENABLE, 0 }, { D3DRS_SEPARATEALPHABLENDENABLE, 0 } }; for (auto& s : rs) d->SetRenderState((D3DRENDERSTATETYPE)s[0], s[1]);
+      for (int i = 0; i < 2; i++) { DWORD ss[][2] = { { D3DSAMP_MINFILTER, D3DTEXF_LINEAR }, { D3DSAMP_MAGFILTER, D3DTEXF_LINEAR }, { D3DSAMP_MIPFILTER, D3DTEXF_NONE }, { D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP }, { D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP }, { D3DSAMP_SRGBTEXTURE, 0 } }; for (auto& s : ss) d->SetSamplerState(i, (D3DSAMPLERSTATETYPE)s[0], s[1]); }
+      d->SetVertexShader(0); d->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+      auto go = [&](IDirect3DSurface9* to, IDirect3DTexture9* a, IDirect3DTexture9* b, IDirect3DPixelShader9* p, float tw, float th, float x, float y, float z, float k) { d->SetRenderTarget(0, to); D3DVIEWPORT9 vp = { 0, 0, (DWORD)tw, (DWORD)th, 0, 1 }; d->SetViewport(&vp); d->SetTexture(0, a); d->SetTexture(1, b); d->SetPixelShader(p); float c[12] = { x, y, z, k, P[0], P[1], P[2], P[3], P[4], P[5], P[6], 0 }; d->SetPixelShaderConstantF(0, c, 3);
+        struct { float x, y, z, r, u, v; } t[4] = { { -.5f, -.5f, 0, 1, 0, 0 }, { tw - .5f, -.5f, 0, 1, 1, 0 }, { -.5f, th - .5f, 0, 1, 0, 1 }, { tw - .5f, th - .5f, 0, 1, 1, 1 } }; d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, t, sizeof t[0]); d->SetTexture(0, 0); d->SetTexture(1, 0); };
+      float fw = (float)w, fh = (float)h, gw = (float)W, gh = (float)H; if (P[8] > 0) { go(s1, src, 0, sb, gw, gh, 1 / fw, 1 / fh, 0, 0); for (int k = 1; k <= 2; k++) { go(s2, b1, 0, sl, gw, gh, k * k / gw, 0, 0, 0); go(s1, b2, 0, sl, gw, gh, 0, k * k / gh, 0, 0); } }
+      go(bb, src, P[8] > 0 ? b1 : 0, sp, fw, fh, 1 / fw, 1 / fh, P[8], P[7]); if (SUCCEEDED(bs)) d->EndScene(); }
+    if (rt) d->SetRenderTarget(0, rt); d->SetDepthStencilSurface(ds); st->Apply(); for (auto s : { s0, s1, s2, rt, ds, bb }) if (s) s->Release(); }
+}
