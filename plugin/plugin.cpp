@@ -267,4 +267,10 @@ static DWORD WINAPI wait(void*) {
   for (;; Sleep(200)) { if (state() < 7 || !samp()) { if (state() < 5 || !dev() || !pEarly.go()) { since = 0; continue; } } if (!since) { since = GetTickCount(); continue; } auto d = dev(); if (!d) continue; void** v = *(void***)d; if (IsBadReadPtr(v, 80)) continue; bool known = false; for (int i = 0; i < hn; i++) known |= hs[i].v == v;
     DWORD quietFor = GetTickCount() - (alive ? alive : since); if (known && (quietFor < 1500 || v[17] == (void*)hPresent)) continue; if (++tries > 40) return 0; install(v); lg(known ? "carligul fusese scos, il pun la loc" : "legat la joc (stare %d)", state()); }
 }
-BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID) { if (r == DLL_PROCESS_ATTACH) { self = h; DisableThreadLibraryCalls(h); GetModuleFileNameA(h, dir, MAX_PATH); AddVectoredExceptionHandler(0, veh); std::set_terminate(term); *strrchr(dir, '\\') = 0; if (gameOk() && GetCommandLineA() && strstr(GetCommandLineA(), " -h ")) { Set::load(privDir() + "\\setari.txt"); if (pRes.go()) if (!Set::early()) lg("rezolutia: codul e altul"); Set::say = lg; if (Set::windowed() && pWin.go() && !Set::hookD3D()) lg("fereastra: nu gasesc Direct3D"); } mainTid = GetCurrentThreadId(); CloseHandle(CreateThread(0, 0, wait, 0, 0, 0)); CloseHandle(CreateThread(0, 0, watch, 0, 0, 0)); } if (r == DLL_PROCESS_DETACH && !crashed) for (auto p : probes()) p->end(); return TRUE; }
+BOOL WINAPI DllMain(HINSTANCE h, DWORD r, LPVOID) { if (r == DLL_PROCESS_ATTACH) { self = h; DisableThreadLibraryCalls(h); GetModuleFileNameA(h, dir, MAX_PATH); AddVectoredExceptionHandler(0, veh); std::set_terminate(term); *strrchr(dir, '\\') = 0; if (gameOk() && GetCommandLineA() && strstr(GetCommandLineA(), " -h ")) { Set::load(privDir() + "\\setari.txt"); if (pRes.go()) if (!Set::early()) lg("rezolutia: codul e altul"); Set::say = lg; 
+#ifdef TEST
+    if (Set::windowed() && pWin.go() && !Set::hookD3D()) lg("fereastra: nu gasesc Direct3D");
+#else
+    Set::picked = [] { lg("rezolutie aleasa: %dx%d", Set::rw, Set::rh); if (Set::windowed() && pWin.go() && !Set::hookD3D()) lg("fereastra: nu gasesc Direct3D"); };
+#endif
+    } mainTid = GetCurrentThreadId(); CloseHandle(CreateThread(0, 0, wait, 0, 0, 0)); CloseHandle(CreateThread(0, 0, watch, 0, 0, 0)); } if (r == DLL_PROCESS_DETACH && !crashed) for (auto p : probes()) p->end(); return TRUE; }
