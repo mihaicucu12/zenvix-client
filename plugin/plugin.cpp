@@ -25,10 +25,12 @@ static IDirect3DDevice9* dev() { return *(IDirect3DDevice9**)0xC97C28; } static 
 // ---- mouse-ul: cat timp pagina e deschisa, jocul nu-l mai citeste (verific codul inainte sa schimb ceva)
 struct Patch { DWORD at; unsigned char old[5], neu[5]; int n; bool on; };
 static Patch P[] = { { 0x53F417, { 0xE8, 0xB4, 0x7A, 0x20, 0x00 }, { 0x90, 0x90, 0x90, 0x90, 0x90 }, 5 }, { 0x53F41F, { 0x85, 0xC0, 0x0F, 0x8C }, { 0x33, 0xC0, 0x0F, 0x84 }, 4 }, { 0x541DF5, { 0xE8, 0x46, 0xF3, 0xFE, 0xFF }, { 0x90, 0x90, 0x90, 0x90, 0x90 }, 5 }, { 0x6194A0, { 0xE9 }, { 0xC3 }, 1 } };
-static void lockMouse(bool on) {
+static void lockMouse(bool on, bool again = false) {
 #ifndef TEST
-  if (on) for (auto& p : P) if (!p.on && memcmp((void*)p.at, p.old, p.n)) { lg("mouse: codul de la %X e altul (%02X %02X), il las asa", p.at, *(BYTE*)p.at, *(BYTE*)(p.at + 1)); if (p.at == 0x53F417 || p.at == 0x53F41F) return; }
-  for (auto& p : P) { if (on == p.on || (on && memcmp((void*)p.at, p.old, p.n))) continue; DWORD o; VirtualProtect((void*)p.at, p.n, PAGE_EXECUTE_READWRITE, &o); memcpy((void*)p.at, on ? p.neu : p.old, p.n); VirtualProtect((void*)p.at, p.n, o, &o); FlushInstructionCache(GetCurrentProcess(), (void*)p.at, p.n); p.on = on; }
+  // SA-MP schimba si el aceleasi locuri (la selectia clasei, in chat) si le pune la loc cand vrea, deci ma iau dupa ce e acum in memorie
+  bool did = false; for (auto& p : P) { bool orig = !memcmp((void*)p.at, p.old, p.n), ours = !memcmp((void*)p.at, p.neu, p.n); if (on ? !orig : !(p.on && ours)) { if (!on) p.on = false; else if (!ours) { static int said; if (said++ < 4) lg("mouse: codul de la %lX e altul (%02X %02X), il las asa", p.at, *(BYTE*)p.at, *(BYTE*)(p.at + 1)); } continue; }
+    DWORD o; VirtualProtect((void*)p.at, p.n, PAGE_EXECUTE_READWRITE, &o); memcpy((void*)p.at, on ? p.neu : p.old, p.n); VirtualProtect((void*)p.at, p.n, o, &o); FlushInstructionCache(GetCurrentProcess(), (void*)p.at, p.n); p.on = on; did = true; }
+  if (again && !did) return; if (again) lg("mouse: blocat din nou pentru pagina");
   memset((void*)0xB73418, 0, 20); // nu lasa butoane apasate
   ((void(__cdecl*)())0x541BD0)(); // CPad::ClearMouseHistory
 #endif
@@ -180,7 +182,7 @@ static void frame(IDirect3DDevice9* d) {
   if (getenv("ZXD")) { static DWORD q; if (GetTickCount() - q > 1500) { q = GetTickCount(); lg("dbg step %d state %d ready %ld samp %d jsq %d jsW %ld jsR %ld", step, state(), S ? S->ready : -1, samp(), (int)jsq.size(), S ? S->jsW : 0, S ? S->jsR : 0); } }
   if (step == 9 || step == 0) return; if (WaitForSingleObject(ui, 0) == WAIT_OBJECT_0) { DWORD c = 0; GetExitCodeProcess(ui, &c); lg("browserul s-a inchis (cod %lu)", c); show(false); gtaHud(true); gtaRadar(true); step = 9; return; }
   if (!oldProc && state() == 9 && samp() && tState && GetTickCount() - tState > 600) oldProc = (WNDPROC)SetWindowLongA(wnd, GWL_WNDPROC, (LONG)proc);
-  static double lastT; double now = plat.now(), dt = now - lastT; lastT = now; if (S->ready) { connect(dt); messages(); } else if (state() == 9 && samp() && !tState) tState = GetTickCount(); if (shown) input(S->w, S->h); if (lua) lua->frame(now, dt > 200 ? 200 : dt); }
+  static double lastT; double now = plat.now(), dt = now - lastT; lastT = now; if (S->ready) { connect(dt); messages(); } else if (state() == 9 && samp() && !tState) tState = GetTickCount(); if (shown) { lockMouse(true, true); input(S->w, S->h); } if (lua) lua->frame(now, dt > 200 ? 200 : dt); }
 static bool menuOpen() {
 #ifdef TEST
   return false;
