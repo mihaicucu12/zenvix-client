@@ -14,7 +14,7 @@
 #include "net.hpp"
 #include "game.hpp"
 static Net net; static HMODULE self; static char dir[MAX_PATH]; static ZxShm* S; static HANDLE mtx, ui; static HWND wnd; static WNDPROC oldProc; static bool shown, typing; static CLua* lua; static bool quiet;
-static void lg(const char* f, ...) { static bool first = true; static int n; if (++n > 5000) return; FILE* o = fopen((std::string(dir) + "\\zenvix.log").c_str(), first ? "w" : "a"); first = false; if (!o) return; SYSTEMTIME t; GetLocalTime(&t); fprintf(o, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond); va_list a; va_start(a, f); vfprintf(o, f, a); va_end(a); fputc('\n', o); fclose(o); }
+static void lg(const char* f, ...) { static bool first = true; static int n; if (++n > 5000) return; FILE* o = fopen((std::string(dir) + "\\logs\\zenvix.log").c_str(), first ? "w" : "a"); first = false; if (!o) return; SYSTEMTIME t; GetLocalTime(&t); fprintf(o, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond); va_list a; va_start(a, f); vfprintf(o, f, a); va_end(a); fputc('\n', o); fclose(o); }
 #ifdef TEST
 extern "C" { __declspec(dllexport) IDirect3DDevice9* testDev; __declspec(dllexport) int testState; }
 static bool gameOk() { return true; } static IDirect3DDevice9* dev() { return testDev; } static int state() { return testState; } static bool samp() { return true; }
@@ -79,12 +79,12 @@ static bool start(int w, int h) {
   char n[64], b[MAX_PATH * 2]; sprintf(n, "ZenvixUI_%lu", GetCurrentProcessId()); DWORD size = sizeof(ZxShm) + w * h * 4;
   HANDLE map = CreateFileMappingA(INVALID_HANDLE_VALUE, 0, PAGE_READWRITE, 0, size, n); S = map ? (ZxShm*)MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, 0) : 0; if (!S) { lg("nu pot face memoria comuna (%lu)", GetLastError()); return false; }
   S->w = w; S->h = h; S->magic = ZX_MAGIC; S->visible = 1; mtx = CreateMutexA(0, 0, (std::string(n) + "_m").c_str());
-  char cef[MAX_PATH]; GetEnvironmentVariableA("LOCALAPPDATA", cef, MAX_PATH); strcat(cef, "\\Zenvix\\client\\MTA");
+  char cef[MAX_PATH]; sprintf(cef, "%s\\cef", dir);
 #ifndef TEST
   if (GetFileAttributesA((std::string(cef) + "\\libcef.dll").c_str()) == INVALID_FILE_ATTRIBUTES) { lg("nu gasesc browserul in %s", cef); return false; }
 #endif
-  std::string d = std::string(dir) + "\\ZenvixUI", page = "file:///" + d + "/host.html"; for (char& c : page) if (c == '\\') c = '/';
-  SetEnvironmentVariableA("ZX_CEF", cef); SetEnvironmentVariableA("ZX_SHM", n); SetEnvironmentVariableA("ZX_PAGE", page.c_str()); sprintf(b, "%lu", GetCurrentProcessId()); SetEnvironmentVariableA("ZX_PID", b); SetEnvironmentVariableA("ZX_LOG", (d + "\\cef.log").c_str());
+  std::string d = dir, page = "file:///" + d + "/ui/host.html"; for (char& c : page) if (c == '\\') c = '/';
+  SetEnvironmentVariableA("ZX_CEF", cef); SetEnvironmentVariableA("ZX_SHM", n); SetEnvironmentVariableA("ZX_PAGE", page.c_str()); sprintf(b, "%lu", GetCurrentProcessId()); SetEnvironmentVariableA("ZX_PID", b); SetEnvironmentVariableA("ZX_LOG", (d + "\\logs\\cef.log").c_str());
   STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; std::string exe = d + "\\ZenvixUI.exe"; std::string cmd = "\"" + exe + "\"";
   if (!CreateProcessA(exe.c_str(), &cmd[0], 0, 0, FALSE, CREATE_NO_WINDOW, 0, d.c_str(), &si, &pi)) { lg("nu porneste %s (%lu)", exe.c_str(), GetLastError()); return false; }
   CloseHandle(pi.hThread); ui = pi.hProcess; lg("browser pornit, %dx%d", w, h); return true;
@@ -96,7 +96,7 @@ struct Vx { float x, y, z, r; DWORD c; float u, v; }; struct Vc { float x, y, z,
 static IDirect3DTexture9 *tex, *clean; static IDirect3DSurface9* cleanS; static LONG last = -1; static IDirect3DStateBlock9* keep; static IDirect3DDevice9* DV;
 static std::wstring wide(const std::string& s) { int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), s.size(), 0, 0); std::wstring w(n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), s.size(), &w[0], n); return w; }
 struct Font { std::wstring face; float size; bool bold; std::map<int, HFONT> h; }; static std::vector<Font> fonts(1); static HDC dc; static std::map<std::string, std::wstring> ttf;
-static std::string respath(const std::string& f) { return f.find("..") != std::string::npos ? "" : std::string(dir) + "\\ZenvixUI\\res\\" + f; }
+static std::string respath(const std::string& f) { return f.find("..") != std::string::npos ? "" : std::string(dir) + "\\assets\\" + f; }
 static bool readFile(const std::string& f, std::string& o) { FILE* i = fopen(f.c_str(), "rb"); if (!i) return false; char b[65536]; size_t n; o.clear(); while ((n = fread(b, 1, sizeof b, i)) > 0) o.append(b, n); fclose(i); return true; }
 static std::wstring ttfName(const std::string& p) { // numele fontului, din tabelul "name"
   auto i = ttf.find(p); if (i != ttf.end()) return i->second; std::string d; std::wstring r; if (readFile(p, d) && d.size() > 12) { auto u16 = [&](size_t o) { return o + 1 < d.size() ? (BYTE)d[o] << 8 | (BYTE)d[o + 1] : 0; }; auto u32 = [&](size_t o) { return (size_t)u16(o) << 16 | u16(o + 2); }; int nt = u16(4); for (int k = 0; k < nt; k++) { size_t t = 12 + k * 16; if (d.compare(t, 4, "name")) continue; size_t o = u32(t + 8); int c = u16(o + 2); size_t so = o + u16(o + 4); for (int q = 0; q < c; q++) { size_t e = o + 6 + q * 12; if (u16(e) == 3 && u16(e + 6) == 1) { r.clear(); int len = u16(e + 8); size_t a = so + u16(e + 10); for (int z = 0; z < len; z += 2) r += (wchar_t)u16(a + z); if (u16(e + 4) == 0x409) break; } } } AddFontResourceExA(p.c_str(), FR_PRIVATE, 0); } return ttf[p] = r; }
@@ -133,7 +133,7 @@ static void list(IDirect3DDevice9* d, const std::vector<DCmd>& L, IDirect3DSurfa
 // Functiile jocului sunt incercate cu grija: inainte de prima folosire las un semn pe disc si il sterg dupa cateva secunde.
 // Daca jocul a picat intre timp, la urmatoarea pornire functia aceea ramane oprita, iar restul merge.
 static volatile bool crashed;
-struct Probe { const char* n; int st = 0; DWORD t = 0; Probe(const char* a); std::string f() { return std::string(dir) + "\\incerc-" + n + ".txt"; }
+struct Probe { const char* n; int st = 0; DWORD t = 0; Probe(const char* a); std::string f() { return std::string(dir) + "\\logs\\incerc-" + n + ".txt"; }
   bool go() { if (st == 2) return true; if (st == 3) return false; if (!st) { if (GetFileAttributesA(f().c_str()) != INVALID_FILE_ATTRIBUTES) { st = 3; lg("functia '%s' ramane oprita (sterge incerc-%s.txt ca sa o mai incerc)", n, n); return false; } FILE* o = fopen(f().c_str(), "w"); if (o) { fputs("daca jocul a picat, functia asta e oprita la urmatoarea pornire. Sterge fisierul ca sa o mai incerci.", o); fclose(o); } t = GetTickCount(); st = 1; lg("prima folosire: %s", n); } return true; }
   void end() { if (st == 1) { DeleteFileA(f().c_str()); st = 2; } } };
 static std::vector<Probe*>& probes() { static std::vector<Probe*> v; return v; }
@@ -157,7 +157,7 @@ struct Game : Plat {
   void modal(bool on, bool in) override { typing = in; show(on); } void cursor(int& x, int& y) override { x = mx; y = my; } bool key(const std::string& n) override { int v = keyVk(n); return v && GetForegroundWindow() == wnd && GetAsyncKeyState(v) < 0; }
   GState state() override { return G::state(); } bool w2s(float x, float y, float z, float* o) override { return pW2s.go() && G::w2s(x, y, z, o); } void s2w(float x, float y, float d, float* o) override { o[0] = o[1] = o[2] = 0; if (pW2s.go()) G::s2w(x, y, d, o); } void cam(float* o) override { G::cam(o); } void setcam(const float* c) override { if (pCam.go()) G::setcam(c); } void camback() override { if (pCam.go()) G::camback(); }
   bool los(const float* a, bool b, bool c, bool p, bool o, float* r) override { return pLos.go() && G::los(a, b, c, p, o, r); } float ground(float x, float y, float z) override { return pGround.go() ? G::ground(x, y, z) : z; } void setpos(float x, float y, float z) override { if (pPos.go()) G::setpos(x, y, z); } void setrot(float r) override { if (pPos.go()) G::setrot(r); } void setvel(float x, float y, float z) override { if (pPos.go()) G::setvel(x, y, z); }
-  void marker(int id, int t, float x, float y, float z, float s, int r, int g, int b, int a) override { static int off = -1; if (off < 0) off = GetFileAttributesA((std::string(dir) + "\\fara-semne.txt").c_str()) != INVALID_FILE_ATTRIBUTES; if (!off && pMark.go()) G::marker(id, t, x, y, z, s, r, g, b, a); }
+  void marker(int id, int t, float x, float y, float z, float s, int r, int g, int b, int a) override { static int off = -1; if (off < 0) off = GetFileAttributesA((std::string(dir) + "\\logs\\fara-semne.txt").c_str()) != INVALID_FILE_ATTRIBUTES; if (!off && pMark.go()) G::marker(id, t, x, y, z, s, r, g, b, a); }
   void sound(int n) override { if (pSound.go()) G::sound(n); } void palette(int i, int k) override { if (pPal.go()) G::palette(i, k); } void handling(int m, lua_State* L, int t) override { if (pHand.go()) G::handling(m, L, t); } void preview(int v, const int* c) override { G::preview(v, c); }
   int font(const std::string& f, float s, bool b, bool file) override { Font n; n.size = s; n.bold = b; if (file) { n.face = ttfName(respath(f)); if (n.face.empty()) n.face = L"Arial"; } else n.face = wide(f); fonts.push_back(n); return fonts.size() - 1; } void textsize(const std::string& t, float s, int f, float& w, float& h) override { textSize(t, s, f, w, h); }
   void imgsize(const std::string& f, int& w, int& h) override { TT* q = image(DV, respath(f)); if (q) { w = q->w; h = q->h; } }
@@ -204,7 +204,7 @@ static void draw(IDirect3DDevice9* d) {
     d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE); d->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE); d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE); d->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE); d->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0); d->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, 0); d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE); d->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
     d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT); d->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT); d->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE); d->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP); d->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP); d->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, 0);
     float W = (float)q.Width, H = (float)q.Height;
-    if (last < 1 && !loadDone) { TT* i = image(d, std::string(dir) + "\\ZenvixUI\\incarcare.jpg"); if (i) { d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR); quad(d, i->t, 0, 0, W, H, ~0u); d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT); } else quad(d, 0, 0, 0, W, H, 0xFF050914); }
+    if (last < 1 && !loadDone) { TT* i = image(d, std::string(dir) + "\\ui\\incarcare.jpg"); if (i) { d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR); quad(d, i->t, 0, 0, W, H, ~0u); d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT); } else quad(d, 0, 0, 0, W, H, 0xFF050914); }
     else { if (haveClean && shown) { d->SetRenderState(D3DRS_ALPHABLENDENABLE, 0); quad(d, clean, 0, 0, W, H, ~0u); d->SetRenderState(D3DRS_ALPHABLENDENABLE, 1); }
       if (lua && loadDone) list(d, lua->draw, bb, q.Width, q.Height); if (last > 0) { d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE); quad(d, tex, 0, 0, W, H, ~0u); d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA); }
       if (shown) { plain(d); for (int k = 0; k < 2; k++) { float o = k ? 0 : -1.5f, z = k ? 1 : 1.18f, X = mx + o, Y = my + o * 1.6f; DWORD c = k ? 0xFFFFFFFF : 0xFF00A0E0; Vc t[6] = { { X, Y, 0, 1, c }, { X + 13 * z, Y + 13.5f * z, 0, 1, c }, { X, Y + 19 * z, 0, 1, c }, { X + 4 * z, Y + 13 * z, 0, 1, c }, { X + 11 * z, Y + 21 * z, 0, 1, c }, { X + 7 * z, Y + 22.5f * z, 0, 1, c } }; d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, t, sizeof(Vc)); } } }
