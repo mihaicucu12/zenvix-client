@@ -15,7 +15,7 @@ struct Plat {
   virtual void modal(bool on, bool input) = 0; virtual void cursor(int& x, int& y) = 0; virtual bool key(const std::string&) = 0;
   virtual GState state() = 0; virtual bool w2s(float, float, float, float*) = 0; virtual void s2w(float, float, float, float*) = 0; virtual void cam(float*) = 0; virtual void setcam(const float*) = 0; virtual void camback() = 0;
   virtual bool los(const float*, bool, bool, bool, bool, float*) = 0; virtual float ground(float, float, float) = 0; virtual void setpos(float, float, float) {} virtual void setrot(float) {} virtual void setvel(float, float, float) {}
-  virtual void marker(int id, int type, float x, float y, float z, float s, int r, int g, int b, int a) {} virtual void sound(int) {} virtual std::string setget() { return ""; } virtual int setput(const std::string&, const std::string&) { return 0; } virtual void setsave() {} virtual void post(const float*) {} virtual void quit() {} virtual void palette(int, int) {} virtual void handling(int, lua_State*, int) {} virtual void spawned() {}
+  virtual void marker(int id, int type, float x, float y, float z, float s, int r, int g, int b, int a) {} virtual void sound(int) {} virtual std::string setget() { return ""; } virtual int setput(const std::string&, const std::string&) { return 0; } virtual void setsave() {} virtual void post(const float*) {} virtual void quit() {} virtual std::string keys(const std::string&) { return ""; } virtual bool bind(const std::string&, const std::string&) { return false; } virtual void palette(int, int) {} virtual void handling(int, lua_State*, int) {} virtual void spawned() {}
   virtual int objnew(int, float, float, float, float) { return 0; } virtual void objpos(int, float, float, float, float) {} virtual void objdel(int) {} virtual void preview(int, const int*) {}
   virtual int font(const std::string&, float, bool, bool) = 0; virtual void textsize(const std::string&, float, int, float&, float&) = 0; virtual void imgsize(const std::string&, int& w, int& h) = 0; virtual int rtnew(int, int, bool) { return 0; } virtual void rtdel(int) {} virtual void hud(bool radar, bool rest, bool name) {}
 };
@@ -70,6 +70,8 @@ struct CLua {
     reg(L, "setput", [](lua_State* L) -> int { const char* a = lua_tostring(L, 1); const char* b = lua_tostring(L, 2); lua_pushnumber(L, a && b ? PP->setput(a, b) : 0); return 1; });
     reg(L, "setsave", [](lua_State* L) -> int { PP->setsave(); return 0; });
     reg(L, "post", [](lua_State* L) -> int { float a[9]; for (int i = 0; i < 9; i++) a[i] = (float)lua_tonumber(L, i + 1); PP->post(lua_gettop(L) >= 9 ? a : 0); return 0; });
+    reg(L, "keys", [](lua_State* L) -> int { const char* a = lua_tostring(L, 1); lua_pushstring(L, a ? PP->keys(a).c_str() : ""); return 1; });
+    reg(L, "bind", [](lua_State* L) -> int { const char* a = lua_tostring(L, 1); const char* b = lua_tostring(L, 2); lua_pushboolean(L, a && b && PP->bind(a, b)); return 1; });
     reg(L, "quit", [](lua_State* L) -> int { PP->quit(); return 0; });
     reg(L, "sound", [](lua_State* L) -> int { PP->sound((int)N(L, 1)); return 0; });
     reg(L, "palette", [](lua_State* L) -> int { PP->palette((int)N(L, 1), (int)N(L, 2)); return 0; });
