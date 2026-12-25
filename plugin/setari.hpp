@@ -21,9 +21,10 @@ namespace Set {
     w = h = 0; auto l = modes(); auto has = [&](int a, int b) { return std::find(l.begin(), l.end(), std::make_pair(a, b)) != l.end(); };
     auto i = v.find("res"); if (i != v.end() && sscanf(i->second.c_str(), "%dx%d", &w, &h) == 2 && has(w, h)) return;
     DEVMODEA m; memset(&m, 0, sizeof m); m.dmSize = sizeof m; if (EnumDisplaySettingsA(0, ENUM_REGISTRY_SETTINGS, &m) && has(m.dmPelsWidth, m.dmPelsHeight)) { w = m.dmPelsWidth; h = m.dmPelsHeight; return; } w = 800; h = 600; }
+  static std::string mode() { auto i = v.find("winmode"); return i != v.end() && (i->second == "window" || i->second == "borderless") ? i->second : "full"; }
   static std::string json(int bw, int bh) { char b[700]; std::string r, l; for (auto& m : modes()) { sprintf(b, "%s\"%dx%d\"", l.empty() ? "" : ",", m.first, m.second); l += b; } int w, h; size(w, h); if (!v.count("res")) { w = bw; h = bh; }
     std::string look = v.count("look") ? v["look"] : ""; for (char& c : look) if (!isalnum((BYTE)c)) c = '_'; auto B = [](bool x) { return x ? "true" : "false"; };
-    sprintf(b, "{\"samp\":true,\"brightness\":%.3f,\"drawdist\":%.3f,\"fx\":%d,\"res\":\"%dx%d\",\"mouse\":%.3f,\"invert\":%s,\"steer\":%s,\"flymouse\":%s,\"master\":%.3f,\"sfx\":%.3f,\"radio\":%.3f,\"look\":\"%s\",\"sky\":\"\",\"resList\":[", c01(num("brightness", .67f)), c01(num("drawdist", 1)), (int)num("fx", 2), w, h, c01(num("mouse", .5f)), B(on("invert", false)), B(on("steer", false)), B(on("flymouse", false)), c01(num("master", 1)), c01(num("sfx", .8f)), c01(num("radio", .5f)), look.c_str());
+    sprintf(b, "{\"samp\":true,\"brightness\":%.3f,\"drawdist\":%.3f,\"fx\":%d,\"res\":\"%dx%d\",\"mouse\":%.3f,\"invert\":%s,\"steer\":%s,\"flymouse\":%s,\"master\":%.3f,\"sfx\":%.3f,\"radio\":%.3f,\"look\":\"%s\",\"winmode\":\"%s\",\"sky\":\"\",\"resList\":[", c01(num("brightness", .67f)), c01(num("drawdist", 1)), (int)num("fx", 2), w, h, c01(num("mouse", .5f)), B(on("invert", false)), B(on("steer", false)), B(on("flymouse", false)), c01(num("master", 1)), c01(num("sfx", .8f)), c01(num("radio", .5f)), look.c_str(), mode().c_str());
     return std::string(b) + l + "]}"; }
 #ifndef TEST
   static void poke(DWORD a, const void* d, int n) { DWORD o; if (!VirtualProtect((void*)a, n, PAGE_EXECUTE_READWRITE, &o)) return; memcpy((void*)a, d, n); VirtualProtect((void*)a, n, o, &o); FlushInstructionCache(GetCurrentProcess(), (void*)a, n); }
@@ -41,7 +42,27 @@ namespace Set {
 #else
   static bool early() { return true; } static void apply(const std::string&) {}
 #endif
-  static int put(const std::string& k, const std::string& val) { static const char* K[] = { "brightness", "drawdist", "fx", "res", "mouse", "invert", "steer", "flymouse", "master", "sfx", "radio", "look" }; bool ok = false; for (auto x : K) ok |= k == x; if (!ok || val.size() > 32 || val.find_first_of("\r\n=") != std::string::npos) return 0; v[k] = val; dirty = true; apply(k); return k == "res" ? 2 : 1; }
+  static int put(const std::string& k, const std::string& val) { static const char* K[] = { "brightness", "drawdist", "fx", "res", "mouse", "invert", "steer", "flymouse", "master", "sfx", "radio", "look", "winmode" }; bool ok = false; for (auto x : K) ok |= k == x; if (!ok || val.size() > 32 || val.find_first_of("\r\n=") != std::string::npos) return 0; v[k] = val; dirty = true; apply(k); return k == "res" || k == "winmode" ? 2 : 1; }
+
+  // ---- fereastra / fara margini: schimb doar felul in care isi deschide jocul imaginea
+  static HWND gw; static void (*say)(const char*, ...);
+  static bool windowed() { return mode() != "full"; }
+  static void fix(D3DPRESENT_PARAMETERS* p, HWND f) { if (!p || !windowed()) return; if (p->hDeviceWindow) gw = p->hDeviceWindow; else if (f) gw = f; p->Windowed = TRUE; p->FullScreen_RefreshRateInHz = 0; if (p->PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE) p->PresentationInterval = D3DPRESENT_INTERVAL_DEFAULT; }
+  static void place(int w, int h) { // marimea si locul ferestrei
+    if (!windowed() || !gw || w < 1 || h < 1) return; bool b = mode() == "borderless"; LONG st = b ? WS_POPUP | WS_VISIBLE : WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE; SetWindowLongA(gw, GWL_STYLE, st); SetWindowLongA(gw, GWL_EXSTYLE, 0);
+    MONITORINFO m; m.cbSize = sizeof m; GetMonitorInfoA(MonitorFromWindow(gw, MONITOR_DEFAULTTOPRIMARY), &m); RECT a = b ? m.rcMonitor : m.rcWork, r = { 0, 0, w, h }; if (b) { r.right = a.right - a.left; r.bottom = a.bottom - a.top; } else AdjustWindowRect(&r, st, FALSE); int W = r.right - r.left, H = r.bottom - r.top, x = a.left + (a.right - a.left - W) / 2, y = a.top + (a.bottom - a.top - H) / 2; if (y < a.top) y = a.top; if (x < a.left) x = a.left;
+    SetWindowPos(gw, HWND_NOTOPMOST, x, y, W, H, SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE); }
+  static void keepWindow(int w, int h) { static DWORD t; DWORD n = GetTickCount(); if (n - t < 1000 || !windowed() || !gw) return; t = n; LONG s = GetWindowLongA(gw, GWL_STYLE); RECT c; GetClientRect(gw, &c); if (IsIconic(gw)) return; if (mode() == "window" ? (s & WS_CAPTION) != WS_CAPTION || c.right != w || c.bottom != h : (s & WS_CAPTION) != 0) place(w, h); } // jocul si-a pus la loc stilul lui
+  typedef HRESULT(STDMETHODCALLTYPE* CREATE)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**); static CREATE oCreate; typedef IDirect3D9*(WINAPI* D3D)(UINT); static D3D oD3D;
+  static HRESULT STDMETHODCALLTYPE hCreate(IDirect3D9* t, UINT a, D3DDEVTYPE y, HWND f, DWORD fl, D3DPRESENT_PARAMETERS* p, IDirect3DDevice9** o) { static bool in; if (in || !p || !windowed()) return oCreate(t, a, y, f, fl, p, o); in = true; D3DPRESENT_PARAMETERS keep = *p; fix(p, f); HRESULT r = oCreate(t, a, y, f, fl, p, o); if (FAILED(r)) { if (say) say("fereastra: placa refuza (%lx), raman pe tot ecranul", r); *p = keep; v["winmode"] = "full"; r = oCreate(t, a, y, f, fl, p, o); } else { place(p->BackBufferWidth, p->BackBufferHeight); if (say) say("joc in fereastra (%s), %ux%u", mode().c_str(), p->BackBufferWidth, p->BackBufferHeight); } in = false; return r; }
+  static IDirect3D9* WINAPI hD3D(UINT x) { IDirect3D9* d = oD3D(x); if (d) { void** t = *(void***)d; if (t[16] != (void*)hCreate) { DWORD k; if (VirtualProtect(t + 16, 4, PAGE_EXECUTE_READWRITE, &k)) { oCreate = (CREATE)t[16]; t[16] = (void*)hCreate; VirtualProtect(t + 16, 4, k, &k); } } } return d; }
+#ifndef TEST
+  static bool hookD3D() { // apelul din joc catre Direct3DCreate9: il trec prin noi, iar noi chemam ce era acolo
+    BYTE* c = (BYTE*)0x7F630B; if (c[0] != 0xE8) return false; oD3D = (D3D)((DWORD)c + 5 + *(int*)(c + 1)); int r = (int)((DWORD)hD3D - ((DWORD)c + 5)); poke(0x7F630C, &r, 4); return true; }
+#else
+  static bool hookD3D() { BYTE* b = (BYTE*)GetModuleHandleA(0); auto n = (IMAGE_NT_HEADERS*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew); DWORD va = n->OptionalHeader.DataDirectory[1].VirtualAddress; if (!va) return false;
+    for (auto i = (IMAGE_IMPORT_DESCRIPTOR*)(b + va); i->Name; i++) { if (_stricmp((char*)(b + i->Name), "d3d9.dll")) continue; auto o = (DWORD*)(b + (i->OriginalFirstThunk ? i->OriginalFirstThunk : i->FirstThunk)), f = (DWORD*)(b + i->FirstThunk); for (; *o; o++, f++) { if (*o & 0x80000000 || strcmp((char*)((IMAGE_IMPORT_BY_NAME*)(b + *o))->Name, "Direct3DCreate9")) continue; DWORD k; if (!VirtualProtect(f, 4, PAGE_READWRITE, &k)) return false; oD3D = (D3D)*f; *f = (DWORD)hD3D; VirtualProtect(f, 4, k, &k); return true; } } return false; }
+#endif
 
   // ---- efectele de imagine: stilul culorilor si stralucirea, peste cadrul gata facut
   static float P[9]; static bool pon; static IDirect3DTexture9 *src, *b1, *b2; static IDirect3DPixelShader9 *sp, *sb, *sl; static IDirect3DStateBlock9* st; static bool bad; static int cw, ch;

@@ -1,6 +1,8 @@
 // functiile din GTA SA 1.0 US pe care le foloseste pluginul (adresele sunt cele cunoscute din comunitate)
 #pragma once
 #include <cmath>
+#include <map>
+#include <string>
 #include "clua.hpp"
 struct V3 { float x, y, z; };
 namespace G {
@@ -38,7 +40,9 @@ namespace G {
   static void palette(int i, int k) { if (i < 128 || i > 255) return; DWORD base = *(DWORD*)0x4C8390; if (base < 0x400000) return; BYTE* c = (BYTE*)(base + i * 4); DWORD o; if (!VirtualProtect(c, 4, PAGE_READWRITE, &o)) return; c[0] = k >> 16; c[1] = k >> 8; c[2] = k; c[3] = 255; }
   static double num(lua_State* L, int t, const char* k, bool& has) { lua_getfield(L, t, k); has = lua_isnumber(L, -1) != 0; double d = lua_tonumber(L, -1); lua_pop(L, 1); return d; }
   static void handling(int model, lua_State* L, int t) { // cum merge masina la volanul careia esti
-    BYTE* v = veh(); if (!v || *(WORD*)(v + 0x22) != model) return; BYTE* h = *(BYTE**)(v + 0x384); if (!h || IsBadWritePtr(h, 224)) return; struct Q { const char* k; int o; } q[] = { { "mass", 4 }, { "turnMass", 12 }, { "dragCoeff", 16 }, { "tractionMultiplier", 40 }, { "engineAcceleration", 124 }, { "engineInertia", 128 }, { "maxVelocity", 132 }, { "brakeDeceleration", 148 }, { "brakeBias", 152 }, { "steeringLock", 160 }, { "tractionLoss", 164 }, { "tractionBias", 168 }, { "suspensionForceLevel", 172 }, { "suspensionDamping", 176 }, { "suspensionHighSpeedDamping", 180 }, { "suspensionUpperLimit", 184 }, { "suspensionLowerLimit", 188 }, { "suspensionFrontRearBias", 192 }, { "suspensionAntiDiveMultiplier", 196 }, { "collisionDamageMultiplier", 200 } };
+    BYTE* v = veh(); if (!v || *(WORD*)(v + 0x22) != model) return; BYTE* h = *(BYTE**)(v + 0x384); if (!h || IsBadWritePtr(h, 224)) return;
+    static std::map<BYTE*, std::string> org; auto k = org.find(h); if (!lua_istable(L, t)) { if (k != org.end()) { memcpy(h, k->second.data(), 224); *(float*)(v + 0x90) = *(float*)(h + 4); *(float*)(v + 0x94) = *(float*)(h + 12); } return; } if (k == org.end()) org[h] = std::string((char*)h, 224); // valorile jocului, inainte sa schimb ceva
+ struct Q { const char* k; int o; } q[] = { { "mass", 4 }, { "turnMass", 12 }, { "dragCoeff", 16 }, { "tractionMultiplier", 40 }, { "engineAcceleration", 124 }, { "engineInertia", 128 }, { "maxVelocity", 132 }, { "brakeDeceleration", 148 }, { "brakeBias", 152 }, { "steeringLock", 160 }, { "tractionLoss", 164 }, { "tractionBias", 168 }, { "suspensionForceLevel", 172 }, { "suspensionDamping", 176 }, { "suspensionHighSpeedDamping", 180 }, { "suspensionUpperLimit", 184 }, { "suspensionLowerLimit", 188 }, { "suspensionFrontRearBias", 192 }, { "suspensionAntiDiveMultiplier", 196 }, { "collisionDamageMultiplier", 200 } };
     bool all = true, has; for (auto& e : q) { num(L, t, e.k, has); all &= has; } if (!all) return; static BYTE keep[224]; memcpy(keep, h, 224);
     for (auto& e : q) *(float*)(h + e.o) = (float)num(L, t, e.k, has);
     lua_getfield(L, t, "centerOfMass"); if (lua_istable(L, -1)) for (int i = 0; i < 3; i++) { lua_rawgeti(L, -1, i + 1); if (lua_isnumber(L, -1)) *(float*)(h + 20 + i * 4) = (float)lua_tonumber(L, -1); lua_pop(L, 1); } lua_pop(L, 1);
