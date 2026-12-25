@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --cyan: #00c2ff; --violet: #7b5cff; --green: #2ee59d; --red: #ff5c7a; --amber: #ffb020; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; user-select: none;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #fff; }
+  .wrap { position: absolute; inset: 0; opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .3s; }
+  body.on .wrap { opacity: 1; transform: none; }
+  svg { position: absolute; left: 0; top: 0; width: 440px; height: 230px; overflow: visible; }
+  .glow { filter: drop-shadow(0 0 6px rgba(0, 194, 255, .7)); }
+  .num { position: absolute; left: 250px; top: 62px; width: 150px; text-align: center; font-size: 58px; font-weight: 800; letter-spacing: -1px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, .8), 0 0 16px rgba(0, 194, 255, .35); font-variant-numeric: tabular-nums; line-height: 1; }
+  .unit { position: absolute; left: 250px; top: 124px; width: 150px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .32em; color: #cfe4ff; }
+  .odo { position: absolute; left: 250px; top: 144px; width: 150px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .14em;
+    color: #8fa3c8; font-variant-numeric: tabular-nums; }
+  .icons { position: absolute; left: 310px; top: 166px; width: 96px; display: flex; justify-content: space-between; }
+  .ic { display: flex; flex-direction: column; align-items: center; gap: 5px; color: #6f80a6; transition: color .2s; }
+  .ic svg { position: static; width: 20px; height: 20px; }
+  .ic i { width: 5px; height: 5px; border-radius: 50%; background: #3a465f; transition: all .2s; }
+  .ic.on { color: #fff; } .ic.on i { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+  .ic.warn { color: var(--red); } .ic.warn i { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .fuel { position: absolute; left: 128px; top: 96px; width: 90px; text-align: center; }
+  body.nofuel #fuel, body.nofuel #fuBg, body.nofuel #fuTrack, body.nofuel #fuArc { display: none; }
+  .fuel svg { position: static; width: 22px; height: 22px; color: #cfe4ff; }
+  .fuel b { display: block; font-size: 17px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; text-shadow: 0 2px 4px rgba(0, 0, 0, .8); }
+  .fuel.low b, .fuel.low svg { color: var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <svg viewBox="0 0 440 230">
+    <defs>
+      <linearGradient id="sp" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#00c2ff"/><stop offset="1" stop-color="#7b5cff"/></linearGradient>
+      <linearGradient id="fu" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2ee59d"/><stop offset="1" stop-color="#00c2ff"/></linearGradient>
+    </defs>
+    <!-- fundal discret -->
+    <path id="spBg" fill="none" stroke="rgba(8,14,32,.55)" stroke-width="26" stroke-linecap="round"/>
+    <path id="spTrack" fill="none" stroke="rgba(160,190,240,.16)" stroke-width="12" stroke-linecap="round"/>
+    <g id="ticks"></g>
+    <path id="spArc" class="glow" fill="none" stroke="url(#sp)" stroke-width="12" stroke-linecap="round"/>
+    <path id="fuBg" fill="none" stroke="rgba(8,14,32,.55)" stroke-width="18" stroke-linecap="round"/>
+    <path id="fuTrack" fill="none" stroke="rgba(160,190,240,.16)" stroke-width="8" stroke-linecap="round"/>
+    <path id="fuArc" fill="none" stroke="url(#fu)" stroke-width="8" stroke-linecap="round" style="filter:drop-shadow(0 0 5px rgba(46,229,157,.7))"/>
+  </svg>
+  <div class="fuel" id="fuel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M3 21h13"/><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 7h5v4H7z"/></svg>
+    <b id="fuelv">100 L</b>
+  </div>
+  <div class="num" id="num">0</div>
+  <div class="unit">KM / H</div>
+  <div class="odo" id="odo">0000000.0 KM</div>
+  <div class="icons">
+    <div class="ic" id="icEng" title="Motor [2]"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 7h7v2h3l2 2v2h2v-2h1v6h-1v-2h-2v2l-3 3H9l-2-2H5v-3H3v4H2v-8h1v3h2v-3l2-2V7z"/></svg><i></i></div>
+    <div class="ic" id="icLight" title="Faruri [L]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 5C5 5 3 8.5 3 12s2 7 7 7c1.5 0 2-1 2-7s-.5-7-2-7z"/><path d="M15 7h6M15 10h6M15 14h6M15 17h6"/></svg><i></i></div>
+    <div class="ic" id="icLock" title="Incuiat"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg><i></i></div>
+  </div>
+</div>
+<script>
+  // unghiuri de ceas: 0 = sus, cresc in sensul acelor
+  const pt = (cx, cy, r, a) => { const t = (a - 90) * Math.PI / 180; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; };
+  const arc = (cx, cy, r, a1, a2) => {
+    if (a2 - a1 < 0.5) return "";
+    const [x1, y1] = pt(cx, cy, r, a1), [x2, y2] = pt(cx, cy, r, a2);
+    return "M" + x1 + " " + y1 + " A" + r + " " + r + " 0 " + (a2 - a1 > 180 ? 1 : 0) + " 1 " + x2 + " " + y2;
+  };
+  // vitezometrul: cerc deschis, centru (325,118), de jos-stanga pana sus-dreapta
+  const SC = [325, 118], SR = 100, S0 = 200, S1 = 420, MAX = 240;
+  // benzina: arc mic la stanga, centru (111,118)
+  const FC = [168, 118], FR = 52, F0 = 200, F1 = 340;
+  const set = (id, d) => document.getElementById(id).setAttribute("d", d);
+  set("spBg", arc(SC[0], SC[1], SR, S0, S1)); set("spTrack", arc(SC[0], SC[1], SR, S0, S1));
+  set("fuBg", arc(FC[0], FC[1], FR, F0, F1)); set("fuTrack", arc(FC[0], FC[1], FR, F0, F1));
+  let t = "";
+  for (let v = 0; v <= MAX; v += 20) {
+    const a = S0 + (S1 - S0) * v / MAX, big = v % 40 === 0;
+    const [x1, y1] = pt(SC[0], SC[1], SR - 13, a), [x2, y2] = pt(SC[0], SC[1], SR - (big ? 21 : 17), a);
+    t += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="rgba(210,225,255,' + (big ? .55 : .25) + ')" stroke-width="' + (big ? 2 : 1.2) + '"/>';
+  }
+  document.getElementById("ticks").innerHTML = t;
+
+  let shown = 0, target = 0, fuelShown = 100, fuelTarget = 100;
+  const num = document.getElementById("num");
+  window.speedo = {
+    show(on) { document.body.classList.toggle("on", on); if (!on) { target = 0; } wake(); },
+    set(d) {
+      target = Math.max(0, Math.min(MAX, d.speed));
+      document.body.classList.toggle("nofuel", !!d.noFuel);
+      fuelTarget = Math.max(0, Math.min(100, d.fuel));
+      document.getElementById("fuelv").textContent = Math.round(d.fuel) + " L";
+      document.getElementById("fuel").className = "fuel" + (d.fuel < 15 ? " low" : "");
+      document.getElementById("odo").textContent = String(d.km.toFixed(1)).padStart(9, "0") + " KM";
+      document.getElementById("icEng").className = "ic " + (d.health < 35 ? "warn" : d.engine ? "on" : "");
+      document.getElementById("icLight").className = "ic " + (d.lights ? "on" : "");
+      document.getElementById("icLock").className = "ic " + (d.locked ? "on" : "");
+      wake();
+    },
+  };
+  // se deseneaza doar cat se misca acele, ca sa nu consume degeaba
+  let run = false; const wake = () => { if (!run) { run = true; requestAnimationFrame(loop); } };
+  function loop() {
+    shown += (target - shown) * 0.22;
+    fuelShown += (fuelTarget - fuelShown) * 0.15;
+    if (Math.abs(target - shown) < .3 && Math.abs(fuelTarget - fuelShown) < .2) { shown = target; fuelShown = fuelTarget; run = false; }
+    num.textContent = Math.round(shown);
+    set("spArc", arc(SC[0], SC[1], SR, S0, S0 + (S1 - S0) * shown / MAX));
+    set("fuArc", arc(FC[0], FC[1], FR, F0, F0 + (F1 - F0) * fuelShown / 100));
+    if (run) requestAnimationFrame(loop);
+  }
+  wake();
+  addEventListener('message', e => { if (e.source === parent && Array.isArray(e.data)) { const [o, m, ...a] = e.data; window[o]?.[m]?.(...a); } });
+
+</script>
+</body>
+</html>

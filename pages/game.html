@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ro"><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  iframe { position: absolute; border: 0; background: transparent; }
+  #hud { right: 0; top: 0; } #speedo { transform-origin: 100% 100%; right: 10px; bottom: 6px; width: 440px; height: 230px; }
+</style></head><body>
+<iframe id="speedo" src="speedo.html"></iframe><iframe id="hud" src="hud.html"></iframe>
+<script>
+  // pagina de joc: aduna datele de la plugin (loc) si de la server (srv) si le trimite bucatilor de interfata
+  const $ = i => document.getElementById(i), W = ['', 'Box', 'Crosă', 'Baston', 'Cuțit', 'Bâtă', 'Lopată', 'Tac', 'Sabie', 'Drujbă', '', '', '', '', 'Flori', 'Baston', 'Grenadă', 'Gaz', 'Molotov', '', '', '', 'Pistol', 'Pistol cu amortizor', 'Deagle', 'Shotgun', 'Sawnoff', 'SPAS-12', 'Uzi', 'MP5', 'AK-47', 'M4', 'Tec-9', 'Pușcă', 'Lunetă', 'RPG', 'Rachetă', 'Aruncător', 'Minigun', 'C4', 'Detonator', 'Spray', 'Stingător', 'Aparat foto', 'Ochelari NV', 'Ochelari IR', 'Parașută'];
+  const send = (f, o, m, ...a) => $(f).contentWindow.postMessage([o, m, ...a], '*'), p2 = n => String(n).padStart(2, '0');
+  const fit = () => { const h = Math.floor(Math.min(innerHeight * .76, 1120)); $('hud').style.height = h + 'px'; $('hud').style.width = Math.floor(h * 360 / 800) + 'px'; $('speedo').style.transform = `scale(${Math.max(.6, innerHeight / 1080)})`; }; addEventListener('resize', fit); fit();
+  let L = null, S = null, a = '', b = '', on = false, sp = false;
+  function up() {
+    if (!L || !S) return; const n = new Date();
+    if (!on) { on = true; send('hud', 'hud', 'show', true); }
+    const d = { date: p2(n.getDate()) + '/' + p2(n.getMonth() + 1) + '/' + n.getFullYear(), time: p2(L.h) + ':' + p2(L.m), name: S.name, id: S.id, online: S.online, cash: S.cash, bank: S.bank, w: S.wanted,
+      hp: L.hp, ar: L.ar, ox: L.ox, wp: W[L.wp] || false, clip: L.clip, ammo: L.ammo, keys: true, car: !!L.car }, s = JSON.stringify(d);
+    if (s !== a) { a = s; send('hud', 'hud', 'set', d); }
+    const c = S.car, v = !!(L.car && c); if (v !== sp) { sp = v; send('speedo', 'speedo', 'show', v); }
+    if (v) { const q = { speed: L.sp, health: L.vh, fuel: c.f, km: c.km, engine: !!c.e, lights: !!c.l, locked: !!c.k }, t = JSON.stringify(q); if (t !== b) { b = t; send('speedo', 'speedo', 'set', q); } }
+  }
+  window.g = { loc(d) { L = d; up(); }, srv(d) { S = d; up(); } };
+  addEventListener('load', () => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => mta.triggerEvent('zx:game'), 60))));
+</script></body></html>
