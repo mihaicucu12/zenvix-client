@@ -3,8 +3,9 @@
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
   iframe { position: absolute; border: 0; background: transparent; }
   #hud { right: 0; top: 0; } #speedo { transform-origin: 100% 100%; right: 10px; bottom: 6px; width: 440px; height: 230px; }
+  #phone { left: 0; top: 0; width: 100%; height: 100%; visibility: hidden; }
 </style></head><body>
-<iframe id="speedo" src="speedo.html"></iframe><iframe id="hud" src="hud.html"></iframe>
+<iframe id="speedo" src="speedo.html"></iframe><iframe id="hud" src="hud.html"></iframe><iframe id="phone" src="phone.html"></iframe>
 <script>
   // pagina de joc: aduna datele de la plugin (loc) si de la server (srv) si le trimite bucatilor de interfata
   const $ = i => document.getElementById(i), W = ['', 'Box', 'Crosă', 'Baston', 'Cuțit', 'Bâtă', 'Lopată', 'Tac', 'Sabie', 'Drujbă', '', '', '', '', 'Flori', 'Baston', 'Grenadă', 'Gaz', 'Molotov', '', '', '', 'Pistol', 'Pistol cu amortizor', 'Deagle', 'Shotgun', 'Sawnoff', 'SPAS-12', 'Uzi', 'MP5', 'AK-47', 'M4', 'Tec-9', 'Pușcă', 'Lunetă', 'RPG', 'Rachetă', 'Aruncător', 'Minigun', 'C4', 'Detonator', 'Spray', 'Stingător', 'Aparat foto', 'Ochelari NV', 'Ochelari IR', 'Parașută'];
@@ -20,6 +21,8 @@
     const c = S.car, v = !!(L.car && c); if (v !== sp) { sp = v; send('speedo', 'speedo', 'show', v); }
     if (v) { const q = { speed: L.sp, health: L.vh, fuel: c.f, km: c.km, engine: !!c.e, lights: !!c.l, locked: !!c.k }, t = JSON.stringify(q); if (t !== b) { b = t; send('speedo', 'speedo', 'set', q); } }
   }
-  window.g = { loc(d) { L = d; up(); }, srv(d) { S = d; up(); } };
+  let pt;
+  const ph = (...a) => $('phone').contentWindow.postMessage(a, '*');
+  window.g = { phone(m, ...a) { if (m === 'open') { clearTimeout(pt); $('phone').style.visibility = 'visible'; $('phone').focus(); $('phone').contentWindow.focus(); } ph(m, ...a); if (m === 'close') { pt = setTimeout(() => $('phone').style.visibility = 'hidden', 380); $('phone').blur(); } }, loc(d) { L = d; up(); }, srv(d) { S = d; up(); } };
   addEventListener('load', () => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => mta.triggerEvent('zx:game'), 60))));
 </script></body></html>

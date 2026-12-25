@@ -48,7 +48,7 @@
   const $ = i => document.getElementById(i), money = v => (v < 0 ? '-' : '') + '$' + Math.abs(Math.floor(v || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const hide = (id, h) => $(id).classList.toggle('hide', h);
   const fit = () => $('hud').style.transform = `scale(${innerHeight / 800})`; addEventListener('resize', fit); fit();
-  const FOOT = [['CHAT', 'T'], ['JUCĂTORI ONLINE', 'TAB']];
+  const FOOT = [['TELEFON', 'P'], ['CHAT', 'T'], ['JUCĂTORI ONLINE', 'TAB']];
   const CAR = [['MOTOR', '2'], ['FARURI', 'L'], ['ÎNCUIE MAȘINA', 'K']];
   let last = '';
   window.hud = {

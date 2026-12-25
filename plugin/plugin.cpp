@@ -5,12 +5,13 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+#include <deque>
 #include <cmath>
 #include <string>
 #include "../shm.h"
 #include "net.hpp"
 static Net net;
-static HMODULE self; static char dir[MAX_PATH]; static ZxShm* S; static HANDLE mtx, ui; static HWND wnd; static WNDPROC oldProc; static bool shown, hudOn;
+static HMODULE self; static char dir[MAX_PATH]; static ZxShm* S; static HANDLE mtx, ui; static HWND wnd; static WNDPROC oldProc; static bool shown, hudOn, phoneUi, holdP;
 static void lg(const char* f, ...) { static bool first = true; FILE* o = fopen((std::string(dir) + "\\zenvix.log").c_str(), first ? "w" : "a"); first = false; if (!o) return; SYSTEMTIME t; GetLocalTime(&t); fprintf(o, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond); va_list a; va_start(a, f); vfprintf(o, f, a); va_end(a); fputc('\n', o); fclose(o); }
 #ifdef TEST
 extern "C" { __declspec(dllexport) IDirect3DDevice9* testDev; __declspec(dllexport) int testState; }
@@ -52,20 +53,26 @@ static void gtaHud(bool on) { // viata, banii, ceasul, arma si stelele din GTA: 
 #endif
 }
 static void push(LONG t, LONG x, LONG y, LONG w, LONG l) { if (!S || S->inW - S->inR >= 500) return; LONG m = 0; if (GetKeyState(VK_SHIFT) < 0) m |= 2; if (GetKeyState(VK_CONTROL) < 0) m |= 4; if (GetKeyState(VK_MENU) < 0) m |= 8; if (GetAsyncKeyState(VK_LBUTTON) < 0) m |= 16; ZxEv e = { t, x, y, w, l, m }; S->in[S->inW & 511] = e; InterlockedIncrement(&S->inW); }
-static void js(const std::string& c) { if (!S || c.size() > 4000 || S->jsW - S->jsR >= 16) return; strcpy(S->js[S->jsW & 15], c.c_str()); InterlockedIncrement(&S->jsW); }
+#ifndef JSMAX
+#define JSMAX 4000
+#endif
+static std::deque<std::string> jsq; static void pump() { while (S && !jsq.empty() && S->jsW - S->jsR < 16) { strcpy(S->js[S->jsW & 15], jsq.front().c_str()); InterlockedIncrement(&S->jsW); jsq.pop_front(); } }
+static void js(const std::string& c) { if (!S || jsq.size() > 400) return; if (c.size() < JSMAX) jsq.push_back(c); // comenzile lungi (telefonul) merg pe bucati si se lipesc in pagina
+  else { jsq.push_back("window.__b=''"); for (size_t i = 0; i < c.size();) { size_t n = c.size() - i < JSMAX / 2 - 100 ? c.size() - i : JSMAX / 2 - 100; while (n > 1 && i + n < c.size() && (c[i + n] & 0xC0) == 0x80) n--; std::string e = "__b+='"; for (size_t k = i; k < i + n; k++) { if (c[k] == '\\' || c[k] == '\'') e += '\\'; e += c[k]; } jsq.push_back(e + "'"); i += n; } jsq.push_back("(0,eval)(__b);__b=''"); } pump(); }
 static int mx, my; static bool wmMouse, dn[2]; static int bw, bh;
 static void click(int i, bool d) { static DWORD tc; static int cnt, cx, cy; if (d == dn[i]) return; dn[i] = d; if (d) { DWORD t = GetTickCount(); cnt = t - tc < 400 && abs(cx - mx) < 5 && abs(cy - my) < 5 ? cnt % 3 + 1 : 1; tc = t; cx = mx; cy = my; } push(d ? EV_DOWN : EV_UP, mx, my, i, cnt); }
 static void moveTo(int x, int y) { RECT r; if (!GetClientRect(wnd, &r) || r.right < 1 || r.bottom < 1) return; x = x * bw / r.right; y = y * bh / r.bottom; x = x < 0 ? 0 : x >= bw ? bw - 1 : x; y = y < 0 ? 0 : y >= bh ? bh - 1 : y; if (x != mx || y != my) { mx = x; my = y; push(EV_MOVE, x, y, 0, 0); } }
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+  if (m == WM_KEYUP && w == 'P') holdP = false;
   if (shown) switch (m) {
-    case WM_KEYDOWN: push(EV_KEYDOWN, 0, 0, w, l); return 0; case WM_KEYUP: push(EV_KEYUP, 0, 0, w, l); return 0;
-    case WM_CHAR: { wchar_t c = (wchar_t)w; if (!IsWindowUnicode(h)) { char a = (char)w; MultiByteToWideChar(CP_ACP, 0, &a, 1, &c, 1); } push(EV_CHAR, 0, 0, c, l); return 0; }
+    case WM_KEYDOWN: if (w == 'P' && holdP) return 0; push(EV_KEYDOWN, 0, 0, w, l); return 0; case WM_KEYUP: push(EV_KEYUP, 0, 0, w, l); break; // jocul afla si el ca ai ridicat tasta
+    case WM_CHAR: if (holdP && (w == 'p' || w == 'P')) return 0; { wchar_t c = (wchar_t)w; if (!IsWindowUnicode(h)) { char a = (char)w; MultiByteToWideChar(CP_ACP, 0, &a, 1, &c, 1); } push(EV_CHAR, 0, 0, c, l); return 0; }
     case WM_MOUSEWHEEL: push(EV_WHEEL, mx, my, (short)HIWORD(w), 0); return 0;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_LBUTTONUP: case WM_RBUTTONDOWN: case WM_RBUTTONUP: wmMouse = true; moveTo((short)LOWORD(l), (short)HIWORD(l)); click(m == WM_RBUTTONDOWN || m == WM_RBUTTONUP, m != WM_LBUTTONUP && m != WM_RBUTTONUP); return 0;
     case WM_MOUSEMOVE: case WM_MBUTTONDOWN: case WM_MBUTTONUP: return 0;
     case WM_SETCURSOR: SetCursor(0); return TRUE; }
   else if (hudOn && m == WM_KEYDOWN && !(l & 0x40000000)) { // tastele Zenvix; cat scrii in chat nu fac nimic
-    static bool chat; if (chat) { if (w == VK_RETURN || w == VK_ESCAPE || w == VK_F6) chat = false; } else { Loc q = loc(); if (q.ok && !q.menu) { if (w == 'T' || w == VK_OEM_3 || w == VK_F6) chat = true; else if (w == '2' || w == 'L' || w == 'K') net.send(std::string("B ") + (char)w); } } }
+    static bool chat; if (chat) { if (w == VK_RETURN || w == VK_ESCAPE || w == VK_F6) chat = false; } else { Loc q = loc(); if (q.ok && !q.menu) { if (w == 'T' || w == VK_OEM_3 || w == VK_F6) chat = true; else if (w == 'P' && !(GetKeyState(VK_MENU) < 0)) { holdP = true; net.send("B P"); } else if (w == '2' || w == 'L' || w == 'K') net.send(std::string("B ") + (char)w); } } }
   return CallWindowProcA(oldProc, h, m, w, l);
 }
 static void show(bool on) { if (on == shown || !S) return; shown = on; if (on) InterlockedExchange(&S->visible, 1); lockMouse(on); lg(on ? "pagina deschisa" : "pagina inchisa"); }
@@ -89,15 +96,16 @@ static DWORD tHide, tWait; static std::vector<std::string> later;
 static std::string srv; static bool pageGame;
 static void hud() { // dupa login: pagina de joc, cu HUD-ul
   static DWORD t; if (!pageGame) return; DWORD n = GetTickCount(); Loc q = loc(); if (!hudOn) { hudOn = true; lg("HUD pornit"); } gtaHud(false);
-  if (n - t < (q.car ? 100u : 200u) || !q.ok || S->jsW - S->jsR > 6) return; t = n; static char last[256]; char b[256];
+  if (n - t < (q.car ? 100u : 200u) || !q.ok || !jsq.empty() || S->jsW - S->jsR > 6) return; t = n; static char last[256]; char b[256];
   sprintf(b, "g.loc({hp:%d,ar:%d,ox:%d,h:%d,m:%d,wp:%d,clip:%d,ammo:%d,car:%d,sp:%d,vh:%d})", q.hp, q.ar, q.ox, q.h, q.m, q.wp, q.clip, q.ammo, q.car, q.sp, q.vh); if (strcmp(b, last)) { strcpy(last, b); js(b); } }
 static void messages() {
-  while (S->outR != S->outW) { std::string m = S->out[S->outR & 15]; SecureZeroMemory(S->out[S->outR & 15], 4096); InterlockedIncrement(&S->outR); if (m.rfind("[\"zx:game\"", 0) == 0) { pageGame = true; if (!srv.empty()) js("g.srv(" + srv + ")"); } else net.send("P " + m); } // pagina -> server (parola nu se scrie in jurnal)
+  pump();
+  while (S->outR != S->outW) { std::string m = S->out[S->outR & 15]; SecureZeroMemory(S->out[S->outR & 15], 4096); InterlockedIncrement(&S->outR); if (m.rfind("[\"zx:game\"", 0) == 0) { pageGame = true; if (!srv.empty()) js("g.srv(" + srv + ")"); } else if (m.rfind("[\"zx:phoneClose\"", 0) == 0) { if (phoneUi) { js("g.phone('close')"); show(false); phoneUi = false; } } else { if (phoneUi && (m.rfind("[\"zx:phoneGps", 0) == 0)) { js("g.phone('close')"); show(false); phoneUi = false; } net.send("P " + m); } } // pagina -> server (parola nu se scrie in jurnal)
   for (auto& l : net.take()) later.push_back(l);
   if (net.lost && pageGame) net.lost = 0;
   if (net.lost && later.empty() && !tHide) { net.lost = 0; if (net.up == 0 && !shown) { js("zx.init({name:'',timeout:0})"); show(true); } js("zx.result(false,'Serverul nu r\\u0103spunde.')"); lg("legatura cu serverul s-a pierdut"); tHide = GetTickCount() + 4000; }
-  size_t i = 0; for (; i < later.size() && S->jsW - S->jsR < 12; i++) { std::string& l = later[i]; char k = l.empty() ? 0 : l[0]; std::string v = l.size() > 2 ? l.substr(2) : "";
-    if (k == 'J') js(v); else if (k == 'S') { lg("serverul cere pagina de login"); show(true); tHide = 0; } else if (k == 'H') { tHide = GetTickCount() + atoi(v.c_str()); lg("login reusit"); } else if (k == 'D') { srv = v; if (pageGame) js("g.srv(" + v + ")"); } else if (k == 'T') saveKey(v); else if (k == 'F') saveKey(""); }
+  size_t i = 0; for (; i < later.size() && jsq.size() < 40; i++) { std::string& l = later[i]; char k = l.empty() ? 0 : l[0]; std::string v = l.size() > 2 ? l.substr(2) : "";
+    if (k == 'J') js(v); else if (k == 'S') { lg("serverul cere pagina de login"); show(true); tHide = 0; } else if (k == 'H') { tHide = GetTickCount() + atoi(v.c_str()); lg("login reusit"); } else if (k == 'D') { srv = v; if (pageGame) js("g.srv(" + v + ")"); } else if (k == 'O') { if (pageGame && !shown) { phoneUi = true; show(true); } } else if (k == 'T') saveKey(v); else if (k == 'F') saveKey(""); }
   later.erase(later.begin(), later.begin() + i);
   if (tHide && GetTickCount() > tHide) { tHide = 0; show(false); if (net.up) js("location.href='game.html'"); else InterlockedExchange(&S->visible, 0); }
 }
@@ -109,7 +117,7 @@ static void input(int w, int h) {
 }
 static bool haveClean;
 static void grab(IDirect3DDevice9* d) { // imaginea jocului, inainte sa deseneze SA-MP chatul si butoanele
-  haveClean = false; if (!shown || !S) return; IDirect3DSurface9* b = 0; if (FAILED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b))) return; D3DSURFACE_DESC q; b->GetDesc(&q);
+  haveClean = false; if (!shown || !S || phoneUi) return; IDirect3DSurface9* b = 0; if (FAILED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &b))) return; D3DSURFACE_DESC q; b->GetDesc(&q);
   if (!clean && SUCCEEDED(d->CreateTexture(q.Width, q.Height, 1, D3DUSAGE_RENDERTARGET, q.Format, D3DPOOL_DEFAULT, &clean, 0))) clean->GetSurfaceLevel(0, &cleanS);
   if (cleanS) haveClean = SUCCEEDED(d->StretchRect(b, 0, cleanS, 0, D3DTEXF_NONE)); b->Release(); }
 static void draw(IDirect3DDevice9* d) {

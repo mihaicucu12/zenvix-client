@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "Segoe UI", -apple-system, Arial, sans-serif; user-select: none; }
+  .phone {
+    position: absolute; right: 18px; bottom: 18px; width: 360px; height: 740px; border-radius: 56px;
+    background: #0b0d12; padding: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 2px #2a2f3a, inset 0 0 0 2px #3a404d;
+    transform: translateY(110%); transition: transform .35s cubic-bezier(.2,.9,.25,1);
+  }
+  .phone.open { transform: translateY(0); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 45px; overflow: hidden; color: #fff;
+    background: radial-gradient(120% 80% at 10% 0%, #2a5bff 0%, transparent 55%), radial-gradient(120% 90% at 100% 100%, #8a3dff 0%, transparent 60%), linear-gradient(160deg, #0a1a4a, #120a2e); }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 112px; height: 32px; border-radius: 20px; background: #000; z-index: 20; }
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 52px; padding: 16px 28px 0; display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; z-index: 15; }
+  .status .r { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+  .bars { display: flex; gap: 2px; align-items: flex-end; height: 11px; }
+  .bars i { width: 3px; background: #fff; border-radius: 1px; }
+  .bars.off i { background: rgba(255,255,255,.3); }
+  .batt { width: 24px; height: 12px; border: 1.5px solid rgba(255,255,255,.8); border-radius: 4px; padding: 1px; }
+  .screen.light .status { color: #111; } .screen.light .bars i { background: #111; } .screen.light .batt { border-color: #111; } .screen.light .batt i { background: #111; } .screen.light .homebar { background: #111; }
+  .batt i { display: block; height: 100%; width: 80%; background: #fff; border-radius: 2px; }
+
+  /* ecran principal */
+  .home { position: absolute; inset: 0; padding: 70px 22px 0; }
+  .clock { text-align: center; margin-top: 10px; }
+  .clock .t { font-size: 64px; font-weight: 300; letter-spacing: -2px; }
+  .clock .d { font-size: 15px; opacity: .8; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 10px; margin-top: 36px; }
+  .app { text-align: center; font-size: 11.5px; cursor: pointer; }
+  .app .ic { width: 60px; height: 60px; border-radius: 16px; margin: 0 auto 6px; display: grid; place-items: center; box-shadow: 0 6px 14px rgba(0,0,0,.3); transition: transform .15s; }
+  .app:hover .ic { transform: scale(1.06); }
+  .app.locked { opacity: .35; }
+  .ic svg { width: 32px; height: 32px; color: #fff; }
+  .nosim { margin-top: 26px; padding: 14px; border-radius: 18px; background: rgba(0,0,0,.35); backdrop-filter: blur(10px); font-size: 13px; line-height: 1.45; text-align: center; }
+  .nosim b { color: #7fd3ff; }
+  .dock { position: absolute; left: 14px; right: 14px; bottom: 28px; height: 86px; border-radius: 30px; background: rgba(255,255,255,.14); backdrop-filter: blur(16px); display: flex; justify-content: space-around; align-items: center; }
+  .dock .app { font-size: 0; }
+  .homebar { position: absolute; bottom: 9px; left: 50%; transform: translateX(-50%); width: 130px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.85); cursor: pointer; z-index: 30; }
+
+  /* aplicatii */
+  .view { position: absolute; inset: 0; background: #f2f2f7; color: #111; padding-top: 52px; display: none; flex-direction: column; }
+  .view.dark { background: #0c0f1a; color: #fff; }
+  .view.show { display: flex; animation: up .25s; }
+  @keyframes up { from { transform: translateY(30px); opacity: 0; } }
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 10px; }
+  .bar h3 { font-size: 26px; font-weight: 800; }
+  .back { color: #0a84ff; font-size: 16px; cursor: pointer; padding: 4px 0; }
+  .add { color: #0a84ff; font-size: 26px; cursor: pointer; line-height: 1; }
+  .list { flex: 1; overflow-y: auto; padding: 0 12px 30px; }
+  .list::-webkit-scrollbar { width: 0; }
+  .item { background: #fff; border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; display: flex; gap: 12px; align-items: center; }
+  .view.dark .item { background: #171c2b; }
+  .av { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #5b8cff, #a06bff); color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; }
+  .item .n { font-weight: 700; font-size: 15px; }
+  .item .s { font-size: 13px; color: #8a8a8e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+  .empty { text-align: center; color: #8a8a8e; margin-top: 40px; font-size: 14px; }
+  .form { padding: 0 12px; display: flex; flex-direction: column; gap: 8px; }
+  input, textarea { width: 100%; border: 0; outline: none; border-radius: 12px; padding: 12px 14px; font-size: 15px; background: #fff; color: #111; font-family: inherit; }
+  .btn { border: 0; border-radius: 12px; padding: 12px; font-size: 15px; font-weight: 700; background: #0a84ff; color: #fff; cursor: pointer; }
+  .btn.red { background: #ff3b30; }
+  .thread { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { max-width: 75%; padding: 9px 13px; border-radius: 18px; font-size: 14.5px; line-height: 1.35; word-wrap: break-word; }
+  .msg.in { align-self: flex-start; background: #e5e5ea; color: #111; }
+  .msg.out { align-self: flex-end; background: #0a84ff; color: #fff; }
+  .compose { display: flex; gap: 8px; padding: 8px 12px 30px; background: #f2f2f7; }
+  .compose input { border-radius: 20px; }
+  .compose .btn { border-radius: 50%; width: 44px; height: 44px; padding: 0; flex: none; font-size: 20px; }
+  .card { margin: 0 12px 12px; padding: 18px; border-radius: 20px; background: linear-gradient(135deg, #2a5bff, #8a3dff); color: #fff; }
+  .card .l { font-size: 13px; opacity: .8; }
+  .card .v { font-size: 30px; font-weight: 800; margin-top: 4px; }
+  /* garaj */
+  .search { margin: 0 12px 10px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #1c2233; color: #8a93a8; font-size: 14px; }
+  .search input { background: transparent; color: #fff; padding: 0; border-radius: 0; font-size: 14px; }
+  .veh .dot { width: 10px; height: 10px; border-radius: 50%; background: #2ee59d; box-shadow: 0 0 8px #2ee59d; flex: none; }
+  .veh .dot.off { background: #ff9f0a; box-shadow: 0 0 8px #ff9f0a; }
+  .veh .car { margin-left: auto; width: 34px; height: 34px; color: #cfd6e6; }
+  .hero { text-align: center; padding: 4px 16px 0; }
+  .hero .big { width: 150px; height: 110px; margin: 0 auto; color: #e9eefb; filter: drop-shadow(0 10px 24px rgba(80,140,255,.35)); }
+  .hero .big svg { width: 100%; height: 100%; }
+  .hero h4 { font-size: 21px; font-weight: 800; margin-top: 4px; }
+  .hero .st { font-size: 12.5px; color: #c5cee2; margin-top: 4px; }
+  .hero .lock { font-size: 15px; margin-top: 4px; }
+  .hp { width: 90px; height: 5px; border-radius: 3px; background: #2a3146; margin: 6px auto 0; overflow: hidden; }
+  .hp i { display: block; height: 100%; background: #2ee59d; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px 12px 0; }
+  .act { background: #171c2b; border-radius: 12px; padding: 12px 6px 10px; text-align: center; cursor: pointer; color: #4aa3ff; font-size: 12px; transition: background .15s; }
+  .act:hover { background: #20283c; }
+  .act svg { width: 22px; height: 22px; display: block; margin: 0 auto 6px; }
+  .wide { margin: 10px 12px 0; }
+  .dial { text-align: center; font-size: 32px; font-weight: 300; letter-spacing: .06em; min-height: 46px; margin: 6px 0 8px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0 34px; }
+  .pad div { aspect-ratio: 1; border-radius: 50%; background: #171c2b; display: grid; place-items: center; font-size: 26px; cursor: pointer; }
+  .pad div:active { background: #2a3148; }
+  .callbtn { width: 66px; height: 66px; border-radius: 50%; border: 0; margin: 14px auto 0; display: grid; place-items: center; background: #1fc63a; color: #fff; font-size: 26px; cursor: pointer; }
+  .callbtn.red { background: #ff3b30; }
+  .incall { position: absolute; inset: 0; z-index: 30; background: linear-gradient(#1b2540, #0c0f1a); display: none; flex-direction: column; align-items: center; padding-top: 110px; color: #fff; }
+  .incall.show { display: flex; }
+  .incall .who { font-size: 30px; font-weight: 600; }
+  .incall .st { color: #9aa4bb; margin-top: 6px; }
+  .incall .btns { display: flex; gap: 60px; margin-top: auto; margin-bottom: 90px; }
+  .post { background: #171c2b; border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; }
+  .post .h { display: flex; justify-content: space-between; font-size: 13px; color: #8a93a8; }
+  .post .h b { color: #fff; font-size: 14px; }
+  .post .t { margin: 6px 0 8px; font-size: 14.5px; line-height: 1.4; word-wrap: break-word; }
+  .post .a { display: flex; gap: 14px; font-size: 13px; color: #8a93a8; }
+  .post .a span { cursor: pointer; } .post .a .on { color: #ff4d6d; }
+  .fcompose { display: flex; gap: 6px; margin: 0 12px 10px; }
+  .fcompose input { flex: 1; width: auto; background: #171c2b; color: #fff; border: 0; border-radius: 12px; padding: 11px; font-size: 14px; outline: none; }
+  .fcompose .btn { padding: 10px 14px; font-size: 13.5px; }
+  .seg { display: flex; gap: 4px; margin: 0 12px 10px; padding: 3px; border-radius: 10px; background: #171c2b; }
+  .seg div { flex: 1; text-align: center; padding: 7px 4px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: #8a93a8; cursor: pointer; }
+  .seg div.on { background: #ff3b4e; color: #fff; }
+  .hitcard { margin: 0 12px 10px; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #3a0d14, #15080b); border: 1px solid #5a1a24; }
+  .hitcard .l { font-size: 11px; letter-spacing: .15em; color: #ff8a96; font-weight: 800; }
+  .hitcard .v { font-size: 20px; font-weight: 800; margin: 4px 0 2px; }
+  .hitcard .s { font-size: 12.5px; color: #c9a3a8; }
+  .hitcard .row2 { display: flex; gap: 6px; margin-top: 10px; }
+  .hitcard .row2 .btn { flex: 1; padding: 9px; font-size: 13px; }
+  .pill { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #222a3d; color: #9aa4bb; white-space: nowrap; }
+  .pill.g { background: #0f3b2a; color: #2ee59d; } .pill.r { background: #3b1018; color: #ff7a8a; }
+  .item.sel { outline: 2px solid #ff3b4e; }
+  .amt { display: flex; gap: 6px; margin: 0 12px 8px; }
+  .amt div { flex: 1; text-align: center; padding: 8px 0; border-radius: 10px; background: #171c2b; font-size: 12.5px; font-weight: 700; cursor: pointer; color: #cfd6e6; }
+  .amt div.on { background: #ff3b4e; color: #fff; }
+  .hitform { margin: 0 12px; display: flex; flex-direction: column; gap: 8px; }
+  .hitform input { background: #171c2b; color: #fff; border: 0; border-radius: 12px; padding: 12px; font-size: 15px; outline: none; }
+  .hitnote { font-size: 11.5px; color: #8a93a8; line-height: 1.45; margin: 4px 14px 10px; }
+  .btn.green { background: #13b47a; width: 100%; }
+  .rows { padding: 6px 14px; }
+  .rows div { display: flex; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid #1f2638; font-size: 13.5px; }
+  .rows div span:first-child { font-weight: 700; }
+  .rows div span:last-child { color: #9aa4bb; }
+  /* fundal, ecran blocat, meniu */
+  .screen { --w1: #00c2ff; --w2: #7b5cff; background: #04060e; }
+  .screen[data-wall="aurora"] { --w1: #2ee59d; --w2: #00a3ff; } .screen[data-wall="apus"] { --w1: #ffc23d; --w2: #ff3d7f; } .screen[data-wall="rosu"] { --w1: #ff7a59; --w2: #d4143c; }
+  .wall { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .home { padding-top: 74px; transition: transform .3s, opacity .3s; }
+  .home .grid { margin-top: 0; }
+  .home .app { font-weight: 600; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); position: relative; }
+  .app .bd { position: absolute; top: -6px; left: calc(50% + 18px); min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ff3b30; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; }
+  .screen.locked .home { transform: scale(.88); opacity: 0; pointer-events: none; }
+  .lock { position: absolute; inset: 0; z-index: 12; text-align: center; padding-top: 74px; cursor: pointer; transform: translateY(-102%); transition: transform .32s cubic-bezier(.3, .8, .3, 1); }
+  .screen.locked .lock { transform: none; }
+  .phone:not(.open) .lock { transition: none; }
+  .lk { width: 22px; height: 22px; }
+  .ld { font-size: 17px; font-weight: 600; margin-top: 8px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+  .lt { font-size: 82px; font-weight: 700; line-height: 1; letter-spacing: -2px; text-shadow: 0 2px 14px rgba(0, 0, 0, .7); }
+  .notes { position: absolute; left: 14px; right: 14px; bottom: 74px; display: flex; flex-direction: column; gap: 8px; }
+  .note { text-align: left; padding: 11px 14px; border-radius: 18px; background: rgba(22, 26, 42, .92); font-size: 13.5px; line-height: 1.35; }
+  .note b { display: block; font-size: 13px; } .note span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cfd6e6; }
+  .hint { position: absolute; left: 0; right: 0; bottom: 28px; font-size: 13px; font-weight: 600; opacity: .85; animation: pulse 2s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  /* setari, servicii, licitatii */
+  .walls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 2px 0 12px; }
+  .walls div { height: 74px; border-radius: 12px; cursor: pointer; border: 3px solid transparent; background-clip: padding-box; }
+  .walls div.on { border-color: #fff; }
+  .sw { margin-left: auto; width: 46px; height: 27px; border-radius: 14px; background: #3a4562; position: relative; flex: none; transition: .15s; }
+  .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; transition: .15s; }
+  .sw.on { background: #2ee59d; } .sw.on::after { left: 22px; }
+  .sec { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: #8a93a8; margin: 12px 4px 7px; }
+  .cardx { background: #171c2b; border-radius: 14px; padding: 13px 14px; margin-bottom: 9px; }
+  .cardx .n { font-weight: 700; font-size: 15px; } .cardx .s { font-size: 12.5px; color: #8a93a8; margin: 2px 0 9px; line-height: 1.4; }
+  .cardx .top { font-size: 20px; font-weight: 800; color: #2ee59d; }
+  .cardx .fr { display: flex; gap: 7px; } .cardx input { flex: 1; min-width: 0; background: #0a1020; color: #fff; font-size: 14px; padding: 10px 12px; } .cardx .btn { font-size: 13.5px; padding: 10px 13px; }
+  .cc { position: relative; overflow: hidden; height: 196px; margin-bottom: 10px; padding: 17px 18px; border-radius: 20px; background: radial-gradient(circle at 96% 4%, rgba(255,255,255,.2) 0 68px, transparent 69px), radial-gradient(circle at 4% 108%, rgba(255,255,255,.12) 0 96px, transparent 97px), linear-gradient(135deg, #00b4f0, #7b5cff 85%); box-shadow: 0 10px 28px rgba(60, 90, 255, .35); }
+  .ct { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+  .chip2 { width: 34px; height: 25px; margin-top: 13px; border-radius: 6px; background: linear-gradient(135deg, #ffe08a, #d79a2b); }
+  .cl { font-size: 12px; margin-top: 11px; opacity: .85; } .cv { font-size: 28px; font-weight: 800; line-height: 1.15; }
+  .cb2 { position: absolute; left: 18px; right: 18px; bottom: 15px; font-size: 13.5px; } .cb2 span { font-family: Consolas, monospace; letter-spacing: .06em; }
+  .tx { display: flex; align-items: center; gap: 11px; background: #171c2b; border-radius: 14px; padding: 10px 13px; margin-bottom: 7px; }
+  .tx .q { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #0a1020; font-weight: 800; font-size: 16px; flex: none; } .tx .w { flex: 1; min-width: 0; }
+  .tx .n { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tx .s { font-size: 12px; color: #8a93a8; } .tx .v { font-weight: 800; font-size: 14px; }
+  /* GPS */
+  .gps .av { width: 36px; height: 36px; background: #0a1020; font-size: 17px; }
+  .gps .item { padding: 11px 14px; } .gps .item:hover { background: #20283c; }
+  .gps .tx { display: block; background: none; padding: 0; margin: 0; flex: 1; min-width: 0; }
+  .gps .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gps .s { font-size: 12.5px; color: #8a93a8; margin-top: 1px; }
+  .gps .m { font-size: 13px; font-weight: 700; white-space: nowrap; } .gps .m.go { color: #5b6a8c; font-size: 20px; }
+  .gps .near { background: linear-gradient(135deg, #0a5cff, #7b5cff) !important; } .gps .near .s { color: #d5e0ff; }
+  .gps .h { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: #8a93a8; margin: 10px 4px 7px; }
+  #gpsList::-webkit-scrollbar { width: 4px; } #gpsList::-webkit-scrollbar-thumb { background: #3a4562; border-radius: 2px; }
+  /* aplicatia Factiune */
+  #v-fac { --fc: #00c2ff; }
+  #v-fac .seg div { font-size: 11px; padding: 7px 1px; white-space: nowrap; }
+  #v-fac .seg div.on { background: var(--fc); color: #07101f; }
+  .fhead { margin: 0 12px 10px; padding: 16px; border-radius: 18px; background: linear-gradient(135deg, var(--fc), #1a1f33 85%); }
+  .fhead .l { font-size: 11px; letter-spacing: .14em; font-weight: 800; opacity: .85; }
+  .fhead .v { font-size: 22px; font-weight: 800; margin-top: 3px; }
+  .fhead .s { font-size: 12.5px; opacity: .85; margin-top: 3px; }
+  .fstat { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 12px; }
+  .fstat div { background: rgba(0,0,0,.28); border-radius: 10px; padding: 7px 6px; text-align: center; font-size: 10.5px; color: #c9d3ea; }
+  .fstat b { display: block; font-size: 14px; color: #fff; margin-top: 2px; }
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 12px 10px; }
+  .fbtn { background: #171c2b; border-radius: 14px; padding: 12px 8px; text-align: center; cursor: pointer; font-size: 12.5px; font-weight: 700; color: #dfe6f5; }
+  .fbtn:hover { background: #20283c; }
+  .fbtn i { display: block; font-style: normal; font-size: 20px; margin-bottom: 4px; }
+  .fbtn.on { outline: 2px solid #2ee59d; }
+  .fbtn.danger { color: #ff7a8a; }
+  .flabel { font-size: 11px; letter-spacing: .12em; font-weight: 800; color: #8a93a8; margin: 12px 4px 6px; }
+  .finput { background: #171c2b !important; color: #fff !important; border-radius: 12px; padding: 11px 12px; font-size: 14px; margin-bottom: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips div { padding: 7px 10px; border-radius: 10px; background: #171c2b; font-size: 12.5px; font-weight: 700; cursor: pointer; color: #cfd6e6; }
+  .chips div.on { background: var(--fc); color: #07101f; }
+  .item.fsel { outline: 2px solid var(--fc); }
+  .mctl { display: flex; gap: 4px; }
+  .mctl span { width: 28px; height: 28px; border-radius: 8px; background: #222a3d; display: grid; place-items: center; font-size: 13px; cursor: pointer; }
+  .mctl span.x { color: #ff7a8a; }
+  .fchat { display: flex; flex-direction: column; gap: 6px; }
+  .fchat .m { background: #171c2b; border-radius: 12px; padding: 8px 11px; font-size: 13.5px; line-height: 1.35; word-wrap: break-word; }
+  .fchat .m b { display: block; font-size: 11.5px; color: var(--fc); margin-bottom: 2px; }
+  .fchat .m.me { background: #1d2a44; }
+  .toast { position: absolute; top: 56px; left: 12px; right: 12px; padding: 12px 14px; border-radius: 18px; background: rgba(30,30,35,.92); color: #fff; font-size: 13.5px; z-index: 40; transform: translateY(-220%); opacity: 0; transition: .3s; }
+  .toast.show { transform: none; opacity: 1; }
+  .toast b { display: block; font-size: 12px; opacity: .7; margin-bottom: 2px; }
+</style>
+<link rel="stylesheet" href="ios.css">
+<style>/* SA-MP: aplicatiile care inca nu au sistemul lor pe server stau ascunse */
+  .app[data-app=garage], .app[data-app=serv], .app[data-app=auct], .app[data-app=fac], .app[data-app=hit], .app[data-app=camera], .app[data-app=pics], .lq[data-lq=camera] { display: none; }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="screen" id="screen">
+    <div class="island"></div>
+    <div class="status">
+      <span id="sbTime">12:00</span>
+      <span class="r"><span id="carrier" style="display:none"></span>
+        <span class="bars" id="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:11px"></i></span>
+        <span class="batt"><i></i></span></span>
+    </div>
+    <div class="toast" id="toast"><b id="toastFrom"></b><span id="toastText"></span></div>
+
+    <!-- FUNDAL (Z-ul Zenvix din neon) -->
+    <svg class="wall" viewBox="0 0 336 716" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--w1)"/><stop offset="1" stop-color="var(--w2)"/></linearGradient></defs><g fill="none" stroke="url(#wg)" stroke-linecap="round" stroke-linejoin="round"><path d="M-30 90 H250 Q320 90 320 160 V200 Q320 250 280 290 L170 420 M-30 640 H60 Q120 640 150 600 L200 530 M370 330 H300 Q250 330 220 370 L80 560 Q50 600 90 620 H370" stroke-width="46" opacity="0.05"/><path d="M-30 90 H250 Q320 90 320 160 V200 Q320 250 280 290 L170 420 M-30 640 H60 Q120 640 150 600 L200 530 M370 330 H300 Q250 330 220 370 L80 560 Q50 600 90 620 H370" stroke-width="26" opacity="0.08"/><path d="M-30 90 H250 Q320 90 320 160 V200 Q320 250 280 290 L170 420 M-30 640 H60 Q120 640 150 600 L200 530 M370 330 H300 Q250 330 220 370 L80 560 Q50 600 90 620 H370" stroke-width="12" opacity="0.16"/><path d="M-30 90 H250 Q320 90 320 160 V200 Q320 250 280 290 L170 420 M-30 640 H60 Q120 640 150 600 L200 530 M370 330 H300 Q250 330 220 370 L80 560 Q50 600 90 620 H370" stroke-width="4" opacity="0.55"/><path d="M70 210 H262 Q290 210 272 234 L104 470 Q88 494 116 494 H290" stroke-width="90" opacity="0.06"/><path d="M70 210 H262 Q290 210 272 234 L104 470 Q88 494 116 494 H290" stroke-width="60" opacity="0.09"/><path d="M70 210 H262 Q290 210 272 234 L104 470 Q88 494 116 494 H290" stroke-width="36" opacity="0.14"/><path d="M70 210 H262 Q290 210 272 234 L104 470 Q88 494 116 494 H290" stroke-width="18" opacity="0.3"/><path d="M70 210 H262 Q290 210 272 234 L104 470 Q88 494 116 494 H290" stroke-width="7" opacity="0.95"/></g><path d="M70 210 H262 Q290 210 272 234 L104 470 Q88 494 116 494 H290" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/></svg>
+
+    <!-- HOME -->
+    <div class="home" id="home">
+      <div class="wid"><div class="wd"><b id="wDay"></b><i id="wNum"></i><span id="wNote">Zenvix<br><em>Ești în oraș</em></span></div>
+        <div class="wb" data-app="bank"><b>În bancă</b><i id="wBank">$0</i><span>Bani la tine</span><em id="wCash">$0</em></div></div>
+      <div class="grid" id="grid">
+        <div class="app" data-app="contacts"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="icon" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f7f3ec"/><stop offset="1" stop-color="#dcd4c6"/></linearGradient></defs><rect width="60" height="60" fill="url(#icon)"/><circle cx="38.500" cy="24" r="5.600" fill="#b9ad99"/><path d="M29 45c.8-7.500 4.600-11 9.500-11s8.800 3.500 9.500 11z" fill="#b9ad99"/><circle cx="24.500" cy="22.500" r="7.200" fill="#8d6a4a"/><path d="M11.500 47c1-9.500 6.300-13.800 13-13.800S36.500 37.500 37.500 47z" fill="#8d6a4a"/></svg></div>Contacte</div>
+        <div class="app" data-app="bank"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="ibank" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#23284a"/><stop offset="1" stop-color="#0b0d1c"/></linearGradient></defs><rect width="60" height="60" fill="url(#ibank)"/><rect x="13" y="13" width="34" height="22" rx="4.500" fill="#7b5cff"/><rect x="11" y="18" width="38" height="24" rx="4.500" fill="#00b4f0"/><rect x="9" y="24" width="42" height="25" rx="5" fill="#f4f6fb"/><rect x="14" y="30" width="8" height="6" rx="1.600" fill="#e0ac3c"/><path d="M14 42.500h13M39 42.500h7" stroke="#aab2c8" stroke-width="2.600" stroke-linecap="round"/></svg></div>Bancă</div>
+        <div class="app" data-app="garage"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="icar" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffd257"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs><rect width="60" height="60" fill="url(#icar)"/><path d="M17 25l3.300-8.300A5 5 0 0 1 25 13.500h10a5 5 0 0 1 4.700 3.200L43 25z" fill="#fff"/><path d="M20.500 24.500l2.300-6a2.500 2.500 0 0 1 2.400-1.700h9.600a2.500 2.500 0 0 1 2.400 1.700l2.300 6z" fill="#3c6ea8"/><rect x="11" y="24" width="38" height="16" rx="6" fill="#fff"/><rect x="14" y="38" width="7.500" height="8" rx="2.500" fill="#2b2b30"/><rect x="38.500" y="38" width="7.500" height="8" rx="2.500" fill="#2b2b30"/><circle cx="18" cy="31.500" r="3.200" fill="#ffc23d"/><circle cx="42" cy="31.500" r="3.200" fill="#ffc23d"/><rect x="24.500" y="30" width="11" height="4" rx="2" fill="#c4c8d2"/></svg></div>Vehicule</div>
+        <div class="app" data-app="serv"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="isrv" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff7a6b"/><stop offset="1" stop-color="#e5202f"/></linearGradient></defs><rect width="60" height="60" fill="url(#isrv)"/><path d="M18 40V30a12 12 0 0 1 24 0v10z" fill="#fff"/><path d="M24 38v-8a6 6 0 0 1 6-6" fill="none" stroke="#ff9d95" stroke-width="3" stroke-linecap="round"/><rect x="13" y="39" width="34" height="7.500" rx="3" fill="#fff"/><path d="M30 8.500v5M13.500 15l3.300 3.300M46.500 15l-3.300 3.300M8.500 28.500h4M47.500 28.500h4" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></div>Servicii</div>
+        <div class="app" data-app="auct"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="iauc" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8a5a3b"/><stop offset="1" stop-color="#4d2c19"/></linearGradient></defs><rect width="60" height="60" fill="url(#iauc)"/><g transform="rotate(-38 30 26)"><rect x="19" y="17" width="22" height="13" rx="2.500" fill="#ffd9a0"/><rect x="16" y="15.500" width="5" height="16" rx="2" fill="#ffb84d"/><rect x="39" y="15.500" width="5" height="16" rx="2" fill="#ffb84d"/><rect x="28" y="30" width="4.400" height="23" rx="2.200" fill="#ffd9a0"/></g><rect x="10" y="44.500" width="22" height="5.500" rx="2.500" fill="#ffb84d"/></svg></div>Licitații</div>
+        <div class="app" data-app="fac"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="ifac" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4b8dff"/><stop offset="1" stop-color="#1a3fd0"/></linearGradient></defs><rect width="60" height="60" fill="url(#ifac)"/><path d="M30 9.500l17 6v13.300c0 10.300-7 18-17 22-10-4-17-11.700-17-22V15.500z" fill="#fff"/><path d="M30 14v32c-7.700-3.600-12.700-9.500-12.700-17.300V18.500z" fill="#cddcff"/><path d="M30 20.500l3 6.200 6.800.9-5 4.700 1.300 6.700-6.100-3.300-6.100 3.300 1.300-6.700-5-4.700 6.800-.9z" fill="#1f49dc"/></svg></div>Facțiune</div>
+        <div class="app" data-app="hit"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="ihit" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#26262b"/><stop offset="1" stop-color="#050506"/></linearGradient></defs><rect width="60" height="60" fill="url(#ihit)"/><circle cx="30" cy="30" r="14" fill="none" stroke="#ff453a" stroke-width="3"/><path d="M30 8.500v11M30 40.500v11M8.500 30h11M40.500 30h11" stroke="#ff453a" stroke-width="3" stroke-linecap="round"/><circle cx="30" cy="30" r="3" fill="#ff453a"/></svg></div>Dark Web</div>
+        <div class="app" data-app="feed"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="ifeed" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#e6ecf7"/></linearGradient></defs><rect width="60" height="60" fill="url(#ifeed)"/><rect x="12" y="14" width="36" height="25" rx="7" fill="#00a9ee"/><path d="M19 37h11l-9 10.500c-.8.900-2 .4-2-.8z" fill="#00a9ee"/><path d="M19 23h22M19 30h14" stroke="#fff" stroke-width="3.200" stroke-linecap="round"/></svg></div>Feed</div>
+        <div class="app" data-app="camera"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="icam" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5b5f69"/><stop offset="1" stop-color="#25272d"/></linearGradient><linearGradient id="lens" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6ad1ff"/><stop offset="1" stop-color="#5b3dff"/></linearGradient></defs><rect width="60" height="60" fill="url(#icam)"/><rect x="10" y="19" width="40" height="27" rx="7" fill="#e9ebf0"/><path d="M21 19l3-5h12l3 5z" fill="#e9ebf0"/><circle cx="30" cy="32.500" r="10" fill="#2b2e36"/><circle cx="30" cy="32.500" r="7" fill="url(#lens)"/><circle cx="27.300" cy="29.600" r="2" fill="#fff" opacity=".85"/><circle cx="44" cy="25" r="1.900" fill="#ffb300"/></svg></div>Cameră</div>
+        <div class="app" data-app="info"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="iset" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e2e4ea"/><stop offset="1" stop-color="#a5a9b4"/></linearGradient></defs><rect width="60" height="60" fill="url(#iset)"/><g stroke-linecap="round" stroke-width="4"><path d="M14 19h32M14 30h32M14 41h32" stroke="#6b707d"/></g><g fill="#fff" stroke="#3f434d" stroke-width="3"><circle cx="37" cy="19" r="4.600"/><circle cx="22" cy="30" r="4.600"/><circle cx="33" cy="41" r="4.600"/></g></svg></div>Setări</div>
+      </div>
+      <div class="nosim" id="nosim">Telefonul nu are <b>cartelă SIM</b>.<br>Cumpără una de la <b>Magazinul 24/7</b> (îl găsești în Hărți).</div>
+      <div class="dock">
+        <div class="app" data-app="call"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="icall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6bf07f"/><stop offset="1" stop-color="#16b93a"/></linearGradient></defs><rect width="60" height="60" fill="url(#icall)"/><path fill="#fff" d="M21.500 14.500c1-.9 2.500-.8 3.300.3l3.300 4.700c.7 1 .5 2.300-.4 3.100l-2.100 1.800c1.900 4 5.100 7.200 9.100 9.100l1.800-2.100c.8-.9 2.100-1.100 3.100-.4l4.700 3.300c1.100.8 1.200 2.300.3 3.300l-2.200 2.400c-1.300 1.400-3.200 1.900-5 1.400C27.900 38.700 20.300 31.100 17.700 21.700c-.5-1.800.1-3.700 1.500-5z"/><path fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round" d="M35 14.500a11.500 11.500 0 0 1 10.500 10.500M35 20.300a5.800 5.800 0 0 1 4.700 4.700" opacity=".85"/></svg></div></div>
+        <div class="app" data-app="messages"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="imsg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#54d3ff"/><stop offset="1" stop-color="#0a6dff"/></linearGradient></defs><rect width="60" height="60" fill="url(#imsg)"/><path fill="#fff" opacity=".5" d="M34 15c8 0 14 5 14 11.500 0 3-1.300 5.700-3.400 7.700.2 2 1 3.700 2.200 5-2.600 0-5-.8-6.900-2.100-1.800.6-3.800.9-5.900.9z"/><path fill="#fff" d="M25.500 18.500C17 18.500 11 23.600 11 30.200c0 3.600 1.900 6.800 4.900 9-.2 2-1.100 3.800-2.500 5.100 3 .1 5.900-1 8.100-2.900 1.300.3 2.600.4 4 .4 8.500 0 14.500-5.100 14.500-11.600S34 18.500 25.500 18.500z"/><g fill="#1b7dff"><circle cx="19" cy="30.300" r="1.900"/><circle cx="25.500" cy="30.300" r="1.900"/><circle cx="32" cy="30.300" r="1.900"/></g></svg></div></div>
+        <div class="app" data-app="pics"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="ipic" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#00c2ff"/><stop offset="1" stop-color="#8a4dff"/></linearGradient><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff9d5c"/><stop offset="1" stop-color="#7b5cff"/></linearGradient></defs><rect width="60" height="60" fill="url(#ipic)"/><rect x="13" y="15" width="28" height="32" rx="6" fill="#fff" opacity=".42" transform="rotate(-9 27 31)"/><rect x="18" y="14" width="29" height="33" rx="6" fill="#fff"/><rect x="21" y="17" width="23" height="21" rx="3.500" fill="url(#sky)"/><circle cx="37.500" cy="23" r="2.800" fill="#fff"/><path d="M21 34l7-8 5.500 6 3-3 7.500 7.500v-2a3.500 3.500 0 0 1-3.500 3.500h-16A3.500 3.500 0 0 1 21 34.500z" fill="#1b2a63" opacity=".8"/><path d="M26 45s-3-1.900-3-4.100a1.700 1.700 0 0 1 3-1 1.700 1.700 0 0 1 3 1C29 43.100 26 45 26 45z" fill="#ff375f"/><path d="M32 42.200h11" stroke="#c9cede" stroke-width="2.200" stroke-linecap="round"/></svg></div></div>
+        <div class="app" data-app="gps"><div class="ic"><svg viewBox="0 0 60 60"><defs><linearGradient id="igps" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#eef3e6"/><stop offset="1" stop-color="#d5e6cf"/></linearGradient></defs><rect width="60" height="60" fill="url(#igps)"/><path d="M0 41l60-22v14L0 55z" fill="#fff"/><path d="M36 0h13L30 60H17z" fill="#fff"/><path d="M0 0h32L16 47 0 53z" fill="#a9dcaf"/><path d="M53 0h7v15L45 21z" fill="#9fd3ff"/><path d="M-2 48l62-22.500" stroke="#0a84ff" stroke-width="4"/><path d="M39 9.500c-6.200 0-11 4.800-11 10.800C28 28.500 39 38.500 39 38.500s11-10 11-18.200c0-6-4.800-10.800-11-10.800z" fill="#ff453a"/><circle cx="39" cy="20.300" r="4.200" fill="#fff"/></svg></div></div>
+      </div>
+    </div>
+
+    <!-- ECRANUL BLOCAT -->
+    <div class="lock" id="lock">
+      <svg class="lk" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7a5 5 0 0 1 10 0v3h.5A1.5 1.5 0 0 1 19 11.500v8A1.500 1.500 0 0 1 17.500 21h-11A1.500 1.500 0 0 1 5 19.500v-8A1.500 1.500 0 0 1 6.500 10zm2.200 0h5.600V7a2.800 2.800 0 0 0-5.600 0z"/></svg>
+      <div class="ld" id="date"></div>
+      <div class="lt" id="bigTime">12:00</div>
+      <div class="notes" id="notes"></div>
+      <div class="lq" style="left:42px" data-lq="gps"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.500 3.500 3.500 10.700l7 2.800 2.800 7z"/></svg></div><div class="lq" style="right:42px" data-lq="camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l1.500-2.500h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg></div>
+      <div class="hint">Apasă pentru deblocare</div>
+    </div>
+
+    <!-- MESAJE -->
+    <div class="view" id="v-messages">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span><span class="add" id="newMsg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5H6.500A1.500 1.500 0 0 0 5 6.500v11A1.500 1.500 0 0 0 6.500 19h11a1.500 1.500 0 0 0 1.500-1.500V12M10 14l1-3.500L18.500 3l2.500 2.500-7.500 7.500z"/></svg></span></div>
+      <div class="bar" style="padding-top:0"><h3>Mesaje</h3></div>
+      <div class="list" id="convList"></div>
+    </div>
+
+    <!-- CONVERSATIE -->
+    <div class="view" id="v-thread">
+      <div class="bar"><span class="back" data-to="messages"><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Mesaje</span><b id="threadName"></b><span style="width:50px"></span></div>
+      <div class="thread" id="thread"></div>
+      <div class="compose"><input id="msgText" maxlength="160" placeholder="Mesaj"><button class="btn" id="sendBtn">↑</button></div>
+    </div>
+
+    <!-- MESAJ NOU -->
+    <div class="view" id="v-new">
+      <div class="bar"><span class="back" data-to="messages"><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Mesaje</span><b>Mesaj nou</b><span style="width:50px"></span></div>
+      <div class="form"><input id="newNumber" maxlength="7" placeholder="Numărul (ex: 123-456)"><button class="btn" id="newGo">Scrie mesaj</button></div>
+    </div>
+
+    <!-- CONTACTE -->
+    <div class="view" id="v-contacts">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span><span class="add" id="addContactBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></div>
+      <div class="bar" style="padding-top:0"><h3>Contacte</h3></div>
+      <div class="list" id="contactList"></div>
+    </div>
+
+    <!-- CONTACT NOU -->
+    <div class="view" id="v-addcontact">
+      <div class="bar"><span class="back" data-to="contacts"><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Contacte</span><b>Contact nou</b><span style="width:50px"></span></div>
+      <div class="form"><input id="cName" maxlength="24" placeholder="Nume"><input id="cNumber" maxlength="7" placeholder="Număr (123-456)"><button class="btn" id="cSave">Salvează</button></div>
+    </div>
+
+    <!-- GPS -->
+    <div class="view dark" id="v-gps">
+      <div class="bar"><span class="back" id="gpsBack"></span><span class="back" id="gpsStop" style="color:#ff6b6b">Oprește GPS-ul</span></div>
+      <div class="bar" style="padding-top:0"><h3 id="gpsTitle">Hărți</h3></div>
+      <div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg><input id="gpsSearch" placeholder="Caută o locație" maxlength="40"></div>
+      <div class="list gps" id="gpsList"></div>
+    </div>
+
+    <!-- BANCA -->
+    <div class="view dark" id="v-bank">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span></div>
+      <div class="bar" style="padding-top:0"><h3>Bancă</h3></div>
+      <div class="list">
+        <div class="cc"><div class="ct"><b>zenvix.bank</b><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 9a5 5 0 0 1 0 6M11 6.500a9 9 0 0 1 0 11M15 4a13 13 0 0 1 0 16"/></svg></div>
+          <div class="chip2"></div><div class="cl">Sold curent</div><div class="cv" id="bankVal">$0</div>
+          <div class="ct cb2"><b id="cardName"></b><span id="cardNo"></span></div></div>
+        <div class="cardx" style="display:flex;justify-content:space-between;align-items:center"><span class="n">💵 Bani la tine</span><b id="cashVal" style="color:#2ee59d">$0</b></div>
+        <div class="sec">DEPUNE SAU RETRAGE</div>
+        <div class="cardx"><div class="fr"><input id="csAmt" type="number" min="1" placeholder="Suma"><button class="btn" id="csAll" style="background:rgba(255,255,255,.12);color:#fff">Tot</button></div>
+          <div class="fr" style="margin-top:8px"><button class="btn" id="csIn" style="flex:1">Depune</button><button class="btn" id="csOut" style="flex:1;background:rgba(255,255,255,.12);color:#fff">Retrage</button></div></div>
+        <div class="sec">TRIMITE BANI</div>
+        <div class="cardx"><div class="fr"><input id="trNum" maxlength="7" placeholder="Nr. telefon"><input id="trAmt" type="number" placeholder="Suma"><button class="btn" id="trGo">Trimite</button></div></div>
+        <div class="sec">ULTIMELE TRANZACȚII</div>
+        <div id="txs"></div>
+      </div>
+    </div>
+
+    <!-- SETARI -->
+    <div class="view dark" id="v-garage">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span></div>
+      <div class="bar" style="padding-top:0"><h3>Vehicule</h3></div>
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200"/></svg><input id="vehSearch" maxlength="20" placeholder="Caută după model"></div>
+      <div class="list" id="vehList"></div>
+    </div>
+
+    <div class="view dark" id="v-car">
+      <div class="bar"><span class="back" data-to="garage"><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Garaj</span></div>
+      <div class="hero" id="carHero"></div>
+      <div class="acts">
+        <div class="act" data-veh="gps"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Localizează</div>
+        <div class="act" data-veh="lock"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg><span id="lockLbl">Încuie</span></div>
+        <div class="act" data-veh="unstuck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/></svg>Repune pe roți</div>
+        <div class="act" data-veh="tow"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.6-4.3A2 2 0 0 1 8.5 5.4h7a2 2 0 0 1 1.9 1.3L19 11h.5a1.5 1.5 0 0 1 1.5 1.5V17a1 1 0 0 1-1 1h-1a2 2 0 0 1-4 0H9a2 2 0 0 1-4 0H4a1 1 0 0 1-1-1v-4.5A1.5 1.5 0 0 1 4.5 11zm2.2 0h9.6l-1.2-3.3a.5.5 0 0 0-.5-.3H8.9a.5.5 0 0 0-.5.3zM6.5 15a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zm11 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z"/></svg><span id="towLbl">Tractează</span></div>
+      </div>
+      <div class="wide"><button class="btn green" data-to="carinfo">Vezi info ›</button></div>
+    </div>
+
+    <div class="view dark" id="v-carinfo">
+      <div class="bar"><span class="back" data-to="car"><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Vehicul</span></div>
+      <div class="hero" id="carHero2"></div>
+      <div class="rows" id="carRows"></div>
+    </div>
+
+    <div class="view dark" id="v-call">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span></div>
+      <div class="dial" id="dialNum"></div>
+      <div class="pad" id="pad"></div>
+      <button class="callbtn" id="dialGo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.600 10.800a15.100 15.100 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.25 11.400 11.400 0 0 0 3.600.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1c0 1.250.2 2.450.57 3.570a1 1 0 0 1-.25 1z"/></svg></button>
+      <div class="list" id="callContacts" style="margin-top:14px"></div>
+    </div>
+
+    <div class="view dark" id="v-feed">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span></div>
+      <div class="bar" style="padding-top:0"><h3>Zenvix Feed</h3></div>
+      <div class="fcompose"><input id="feedText" maxlength="160" placeholder="Ce se întâmplă în oraș?"><button class="btn" id="feedGo">Postează</button></div>
+      <div class="list" id="feedList"></div>
+    </div>
+
+    <div class="incall" id="incall">
+      <div class="who" id="callWho">-</div><div class="st" id="callSt">-</div>
+      <div class="btns" id="callBtns"></div>
+    </div>
+
+    <div class="view dark" id="v-hit">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span><span class="pill r">anonim</span></div>
+      <div class="bar" style="padding-top:0"><h3>Dark Web</h3></div>
+      <div class="seg" id="hitTabs"></div>
+      <div class="list" id="hitBody"></div>
+    </div>
+
+    <div class="view dark" id="v-fac">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span><span class="pill" id="facPill">-</span></div>
+      <div class="bar" style="padding-top:0"><h3 id="facTitle">Facțiune</h3></div>
+      <div class="seg" id="facTabs"></div>
+      <div class="list" id="facBody"></div>
+      <div class="fcompose" id="facCompose" style="display:none;padding-bottom:24px"><input id="facText" maxlength="140" placeholder="Scrie facțiunii…"><button class="btn" id="facSend">Trimite</button></div>
+    </div>
+
+    <div class="view dark" id="v-info">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span></div>
+      <div class="bar" style="padding-top:0"><h3>Setări</h3></div>
+      <div class="list">
+        <div class="sec">FUNDAL</div>
+        <div class="walls" id="walls">
+          <div data-wall="neon" style="background:linear-gradient(135deg,#00c2ff,#7b5cff)"></div><div data-wall="aurora" style="background:linear-gradient(135deg,#2ee59d,#00a3ff)"></div>
+          <div data-wall="apus" style="background:linear-gradient(135deg,#ffc23d,#ff3d7f)"></div><div data-wall="rosu" style="background:linear-gradient(135deg,#ff7a59,#d4143c)"></div>
+        </div>
+        <div class="item" id="swLock"><div><div class="n">Ecran de blocare</div><div class="s">Apare când deschizi telefonul</div></div><div class="sw"></div></div>
+        <div class="sec">TELEFON</div>
+        <div class="item"><div><div class="n">Numărul meu</div><div class="s" id="myNumber">-</div></div></div>
+        <div class="item"><div><div class="n">Operator</div><div class="s" id="myCarrier">-</div></div></div>
+        <div class="item"><div><div class="n">Închide telefonul</div><div class="s">Esc sau click în afara lui</div></div></div>
+        <div class="hitnote" style="margin:9px 14px">Bara albă de jos te duce înapoi pe ecranul principal.</div>
+      </div>
+    </div>
+
+    <!-- SERVICII -->
+    <div class="view dark" id="v-serv">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span></div>
+      <div class="bar" style="padding-top:0"><h3>Servicii</h3></div>
+      <div class="list">
+        <div class="cardx"><div class="n">🚨 Urgențe 112</div><div class="s">Vin poliția și SMURD-ul.</div><div class="fr"><input data-in="112" maxlength="100" placeholder="Ce s-a întâmplat?"><button class="btn red" data-cmd="112">Sună</button></div></div>
+        <div class="cardx"><div class="n">🚕 Taxi</div><div class="s">Un taximetrist în tură primește cererea ta.</div><div class="fr"><input data-in="chemataxi" maxlength="100" placeholder="Unde mergi?"><button class="btn" data-cmd="chemataxi">Cheamă</button></div></div>
+        <div class="cardx"><div class="n">🛟 Ajutor de la staff</div><div class="s">Ai o problemă sau reclami un jucător? Scrie și ID-ul lui.</div><div class="fr"><input data-in="report" maxlength="150" placeholder="Scrie problema"><button class="btn" data-cmd="report">Trimite</button></div></div>
+      </div>
+    </div>
+
+    <div class="view dark" id="v-pics"></div>
+
+    <!-- LICITATII -->
+    <div class="view dark" id="v-auct">
+      <div class="bar"><span class="back" data-back><svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>Acasă</span></div>
+      <div class="bar" style="padding-top:0"><h3>Licitații</h3></div>
+      <div class="list" id="auctList"></div>
+    </div>
+
+    <div class="homebar" id="homebar" title="Acasă"></div>
+  </div>
+</div>
+
+<script src="pics.js" defer></script>
+<script>
+  const send = (n, ...a) => { if (window.mta) mta.triggerEvent(n, ...a); else console.log(n, a); };
+  const $ = id => document.getElementById(id);
+  let D = { hasSim: false, number: '', contacts: [], messages: [], places: [], bank: 0, cash: 0 };
+  let current = null, threadWith = null;
+  const BACK = `<svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10.500 2.500l-8 8 8 8"/></svg>`;
+
+  const CAR = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.6-4.3A2 2 0 0 1 8.5 5.4h7a2 2 0 0 1 1.9 1.3L19 11h.5a1.5 1.5 0 0 1 1.5 1.5V17a1 1 0 0 1-1 1h-1a2 2 0 0 1-4 0H9a2 2 0 0 1-4 0H4a1 1 0 0 1-1-1v-4.5A1.5 1.5 0 0 1 4.5 11zm2.2 0h9.6l-1.2-3.3a.5.5 0 0 0-.5-.3H8.9a.5.5 0 0 0-.5.3zM6.5 15a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zm11 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z"/></svg>`;
+  let carNr = null;
+  const km = v => Number(v || 0).toFixed(2) + ' km';
+  const dist = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d + ' m';
+  const money = v => '$' + Number(v || 0).toLocaleString('ro-RO');
+  const nameOf = num => (D.contacts.find(c => c.number === num) || {}).name || num;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ===== ecran blocat, notificari, setari =====
+  let unread = [], SET = { wall: 'neon', lock: true };
+  const locked = () => $('screen').classList.contains('locked');
+  function lockTime() { $('sbTime').textContent = locked() ? 'Zenvix' : $('bigTime').textContent; }
+  function setLock(on) { $('screen').classList.toggle('locked', on); if (on) renderNotes(); lockTime(); }
+  function renderNotes() {
+    $('notes').innerHTML = unread.slice(-3).map(u => `<div class="note" data-note="${esc(u.from)}"><b>${esc(nameOf(u.from))}</b><span>${esc(u.text)}</span></div>`).join('');
+  }
+  function badges() {
+    document.querySelectorAll('.bd').forEach(b => b.remove());
+    if (unread.length) document.querySelector('.dock [data-app=messages]').insertAdjacentHTML('beforeend', `<i class="bd" style="font-style:normal">${unread.length}</i>`);
+  }
+  function applySet() {
+    $('screen').dataset.wall = SET.wall;
+    document.querySelectorAll('#walls div').forEach(d => d.classList.toggle('on', d.dataset.wall === SET.wall));
+    $('swLock').querySelector('.sw').classList.toggle('on', SET.lock);
+  }
+  function saveSet() { applySet(); send('zx:phoneSettings', JSON.stringify(SET)); }
+
+  // ===== GPS: categorii, cautare, distante =====
+  const CATS = [['mine', '⭐', 'Proprietățile mele'], ['job', '💼', 'Joburi'], ['shop', '🛒', 'Magazine'], ['food', '🍔', 'Restaurante'], ['atm', '💳', 'Bancomate'], ['fuel', '⛽', 'Benzinării'],
+    ['medic', '🏥', 'Spitale'], ['gov', '🏛️', 'Primării și școala auto'], ['faction', '🛡️', 'Facțiuni'], ['dealer', '🚗', 'Dealeri auto, bărci, avioane'], ['tune', '🔧', 'Tuning'], ['clothes', '👕', 'Haine'],
+    ['house', '🏠', 'Case de vânzare'], ['biz', '🏪', 'Afaceri de vânzare'], ['hotel', '🛏️', 'Hoteluri'], ['guns', '🔫', 'Magazine de arme'], ['city', '📍', 'Locuri din oraș']];
+  let gpsCat = null, gpsPos = null, gpsRecent = [];
+  const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const gpsD = p => gpsPos ? Math.round(Math.hypot(p.x - gpsPos[0], p.y - gpsPos[1])) : 0;
+  const gpsIcon = c => (CATS.find(k => k[0] === c) || CATS[CATS.length - 1])[1];
+  const gpsRow = (p, near) => `<div class="item ${near ? 'near' : ''}" data-gps="${D.places.indexOf(p)}"><div class="av">${gpsIcon(p.cat)}</div><div class="tx"><div class="n">${esc(p.name)}</div><div class="s">${near ? 'Cel mai aproape · ' : ''}${esc(p.zone || 'Locație')}</div></div><div class="m" data-dist="${D.places.indexOf(p)}">${dist(gpsD(p))}</div></div>`;
+  function renderGps() {
+    const q = plain($('gpsSearch').value.trim()), all = D.places.slice().sort((a, b) => gpsD(a) - gpsD(b)), box = $('gpsList'), y = box.scrollTop;
+    const cat = CATS.find(c => c[0] === gpsCat);
+    $('gpsTitle').textContent = cat ? cat[2] : 'Hărți';
+    $('gpsBack').innerHTML = cat ? BACK + 'Hărți' : '';
+    const pool = cat ? all.filter(p => p.cat === gpsCat) : all;
+    if (q) {
+      const f = pool.filter(p => q.split(/\s+/).every(w => plain(p.name + ' ' + (window.__zxTr ? __zxTr(p.name) + ' ' : '') + (p.zone || '') + ' ' + (CATS.find(c => c[0] === p.cat) || ['', '', ''])[2]).includes(w)));
+      box.innerHTML = f.slice(0, 60).map(p => gpsRow(p)).join('') || '<div class="empty">Nu am găsit nimic.</div>';
+    } else if (cat) {
+      box.innerHTML = pool.map((p, i) => gpsRow(p, i === 0 && pool.length > 1)).join('') || '<div class="empty">Nicio locație.</div>';
+    } else {
+      const rec = gpsRecent.map(n => D.places.find(p => p.name === n)).filter(Boolean);
+      box.innerHTML = (rec.length ? '<div class="h">RECENTE</div>' + rec.map(p => gpsRow(p)).join('') + '<div class="h">CATEGORII</div>' : '') + CATS.map(c => {
+        const l = all.filter(p => p.cat === c[0]);
+        if (!l.length) return '';
+        if (l.length === 1) return gpsRow(l[0]);
+        return `<div class="item" data-gpscat="${c[0]}"><div class="av">${c[1]}</div><div class="tx"><div class="n">${c[2]}</div><div class="s">${l.length}${l.length >= 20 ? ' de' : ''} locații</div></div><div class="m go">›</div></div>`;
+      }).join('') || '<div class="empty">Nicio destinație.</div>';
+    }
+    box.scrollTop = y;
+  }
+  function openGpsCat(c) { gpsCat = c; $('gpsSearch').value = ''; renderGps(); $('gpsList').scrollTop = 0; }
+
+  function show(app, el) {
+    if (app === 'camera') { if (!D.hasSim) return toast('Telefon', 'Ai nevoie de o cartelă SIM. Cumpără una de la Magazinul 24/7.'); if (locked()) setLock(false); return window.mta ? send('zx:picUi', 'camera') : (show('pics'), pic.edit(document.querySelector('.wall') && 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 5"><rect width="4" height="5" fill="#5b7cff"/></svg>'))); }
+    if (el) { const a = el.getBoundingClientRect(), b = $('screen').getBoundingClientRect(); $('screen').style.setProperty('--ox', a.left + a.width / 2 - b.left + 'px'); $('screen').style.setProperty('--oy', a.top + a.height / 2 - b.top + 'px'); }
+    if (app && locked()) setLock(false);
+    if (app === 'gps') { gpsCat = null; $('gpsSearch').value = ''; $('gpsList').scrollTop = 0; }
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('show'));
+    current = app;
+    $('screen').classList.remove('light');
+    if (!app) return;
+    const needsSim = ['messages', 'contacts', 'thread', 'new', 'addcontact', 'call', 'feed', 'pics'];
+    if (needsSim.includes(app) && !D.hasSim) return toast('Telefon', 'Ai nevoie de o cartelă SIM. Cumpără una de la Magazinul 24/7.'), show(null);
+    render(app);
+    $('v-' + app).classList.toggle('push', PUSH.includes(app));
+    $('v-' + app).classList.add('show');
+    if (app === 'pics') pic.show();
+  }
+
+  const PUSH = ['thread', 'new', 'addcontact', 'car', 'carinfo'];
+  function render(app) {
+    if (app === 'messages') {
+      const convs = {};
+      D.messages.forEach(m => { const other = m.from === D.number ? m.to : m.from; convs[other] = m; });
+      const keys = Object.keys(convs).sort((a, b) => convs[b].time - convs[a].time);
+      $('convList').innerHTML = keys.length ? keys.map(k => `<div class="item" data-thread="${esc(k)}"><div class="av">${esc(nameOf(k)[0] || '#')}</div><div><div class="n">${esc(nameOf(k))}</div><div class="s">${esc(convs[k].text)}</div></div></div>`).join('') : '<div class="empty">Niciun mesaj încă.</div>';
+    }
+    if (app === 'thread') {
+      $('threadName').textContent = nameOf(threadWith);
+      const msgs = D.messages.filter(m => m.from === threadWith || m.to === threadWith);
+      $('thread').innerHTML = msgs.map(m => `<div class="msg ${m.from === D.number ? 'out' : 'in'}">${esc(m.text)}</div>`).join('');
+      setTimeout(() => { $('thread').scrollTop = 1e9; $('msgText').focus(); }, 30);
+    }
+    if (app === 'contacts') {
+      $('contactList').innerHTML = D.contacts.length ? D.contacts.map(c => `<div class="item" data-thread="${esc(c.number)}"><div class="av">${esc(c.name[0])}</div><div style="flex:1"><div class="n">${esc(c.name)}</div><div class="s">${esc(c.number)}</div></div><span class="add" style="font-size:18px;color:#ff3b30" data-del="${esc(c.number)}">✕</span></div>`).join('') : '<div class="empty">Nu ai contacte. Apasă + ca să adaugi.</div>';
+    }
+    if (app === 'gps') renderGps();
+    if (app === 'garage') {
+      const q = ($('vehSearch').value || '').toLowerCase();
+      const list = (D.vehicles || []).filter(v => v.name.toLowerCase().includes(q));
+      $('vehList').innerHTML = list.length ? list.map(v => `<div class="item veh" data-car="${v.nr}"><span class="dot"></span><div><div class="n">${esc(v.name)}</div><div class="s">${km(v.km)} · ${esc(v.zone)}</div></div><span class="car">${CAR}</span></div>`).join('')
+        : '<div class="empty">' + ((D.vehicles || []).length ? 'Niciun vehicul găsit.' : 'Nu ai vehicule personale.<br>Primești un scuter când iei permisul.') + '</div>';
+    }
+    if (app === 'car' || app === 'carinfo') {
+      const v = (D.vehicles || []).find(x => x.nr === carNr);
+      if (!v) return show('garage');
+      const hero = `<div class="big">${CAR}</div><h4>${esc(v.name)}</h4>`;
+      $('carHero').innerHTML = hero + `<div class="st">Stare vehicul</div><div class="lock">${v.locked ? '🔒' : '🔓'}</div><div class="st">Viață: ${v.health}%</div><div class="hp"><i style="width:${v.health}%;background:${v.health > 50 ? '#2ee59d' : '#ff5c7a'}"></i></div>`;
+      $('carHero2').innerHTML = hero + '<div class="st" style="font-weight:800;color:#fff;letter-spacing:.06em;margin-top:8px">INFORMAȚII VEHICUL</div>';
+      $('lockLbl').textContent = v.locked ? 'Descuie' : 'Încuie';
+      $('towLbl').textContent = 'Tractează ($' + (D.towPrice || 250) + ')';
+      $('carRows').innerHTML = [['ID vehicul', '#' + v.id], ['Model', v.name], ['Număr', v.plate], ['Kilometri', km(v.km)],
+        ['Combustibil', v.fuel + '/100 litri'], ['Stare', v.health + '%'], ['Locație', v.zone], ['Distanță', dist(v.dist)]]
+        .map(r => `<div><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('');
+    }
+    if (app === 'hit') renderHit();
+    if (app === 'fac') renderFac();
+    if (app === 'call') renderCall();
+    if (app === 'feed') renderFeed();
+    if (app === 'bank') {
+      $('bankVal').textContent = money(D.bank); $('cashVal').textContent = money(D.cash);
+      $('cardName').textContent = String(D.name || '').replace(/#[0-9a-f]{6}/gi, '').toUpperCase(); $('cardNo').textContent = '•••• ' + (D.card || '0000');
+      $('txs').innerHTML = (D.txs || []).map(t => { const d = new Date(t.ts * 1000), up = t.delta > 0, c = up ? '#2ee59d' : '#ff7a8a';
+        return `<div class="tx"><div class="q" style="color:${c}">${up ? '↓' : '↑'}</div><div class="w"><div class="n">${esc(t.label)}</div><div class="s">${d.toLocaleDateString('ro-RO', { day: 'numeric', month: 'short' })}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div></div><div class="v" style="color:${c}">${up ? '+' : '-'}${money(Math.abs(t.delta))}</div></div>`; }).join('') || '<div class="empty" style="margin:18px 0">Nu ai nicio tranzacție încă.</div>';
+    }
+    if (app === 'auct') {
+      const left = s => s >= 3600 ? Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm' : Math.max(1, Math.ceil(s / 60)) + ' min';
+      $('auctList').innerHTML = `<div class="hitnote" style="margin:0 4px 10px">Ai ${money(D.bank)} în bancă. Banii se iau când licitezi și îi primești înapoi dacă te depășește cineva.</div>` +
+        ((D.auctions || []).map(a => `<div class="cardx"><div class="n">${a.kind === 'house' ? '🏠' : '🏪'} ${esc(a.title)}</div><div class="s">Se termină în ${left(a.left)} · ${a.top ? 'oferta lui ' + esc(a.topName) : 'pornește de la ' + money(a.start)}</div>
+        ${a.top ? `<div class="top">${money(a.top)}</div>` : ''}<div class="fr" style="margin-top:8px"><input type="number" id="bid${a.id}" min="${a.min}" value="${a.min}"><button class="btn" data-bid="${a.id}">Licitează</button></div></div>`).join('') || '<div class="empty">Nu e nicio licitație acum.</div>');
+    }
+    if (app === 'messages' || app === 'thread') { unread = []; badges(); }
+    if (app === 'info') { applySet(); $('myNumber').textContent = D.hasSim ? D.number : 'Fără cartelă SIM'; $('myCarrier').textContent = D.hasSim ? 'Zenvix Mobile' : '-'; }
+  }
+
+  // ===== Telefon (apeluri) =====
+  let dialed = '', call = null, callTimer = null;
+  const fmtDial = d => d.length > 3 ? d.slice(0, 3) + '-' + d.slice(3) : d;
+  function renderCall() {
+    $('dialNum').textContent = fmtDial(dialed) || ' ';
+    $('pad').innerHTML = ['1','2','3','4','5','6','7','8','9','⌫','0','✕'].map(k => `<div data-key="${k}">${k}</div>`).join('');
+    $('callContacts').innerHTML = D.contacts.length ? D.contacts.map(c => `<div class="item" data-dialc="${esc(c.number)}"><div class="av">${esc(c.name[0])}</div><div style="flex:1"><div class="n">${esc(c.name)}</div><div class="s">${esc(c.number)}</div></div><span style="color:#1fc63a">📞</span></div>`).join('') : '';
+  }
+  function renderInCall() {
+    const el = $('incall');
+    if (!call) { el.classList.remove('show'); clearInterval(callTimer); return; }
+    el.classList.add('show');
+    $('callWho').textContent = nameOf(call.number);
+    const st = () => {
+      if (call.state === 'ringing') return call.caller ? 'Se apelează…' : 'Te sună…';
+      const s = Math.max(0, Math.floor(Date.now() / 1000 - call.start));
+      return 'În apel · ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' · scrii în chat (T)';
+    };
+    $('callSt').textContent = st();
+    clearInterval(callTimer); callTimer = setInterval(() => { if (call) $('callSt').textContent = st(); }, 1000);
+    $('callBtns').innerHTML = (!call.caller && call.state === 'ringing' ? '<button class="callbtn" data-callact="answer"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.600 10.800a15.100 15.100 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.25 11.400 11.400 0 0 0 3.600.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1c0 1.250.2 2.450.57 3.570a1 1 0 0 1-.25 1z"/></svg></button>' : '') + '<button class="callbtn red" data-callact="hangup"><span style="display:block;width:32px;height:32px;margin:auto;transform:rotate(135deg)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.600 10.800a15.100 15.100 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.25 11.400 11.400 0 0 0 3.600.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1c0 1.250.2 2.450.57 3.570a1 1 0 0 1-.25 1z"/></svg></span></button>';
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-key],[data-dialc],[data-callact],[data-like],[data-pdel]');
+    if (!t) return;
+    if (t.dataset.key) { const k = t.dataset.key; if (k === '⌫') dialed = dialed.slice(0, -1); else if (k === '✕') dialed = ''; else if (dialed.length < 6) dialed += k; return renderCall(); }
+    if (t.dataset.dialc) return send('zx:phoneCallUi', 'dial', t.dataset.dialc);
+    if (t.dataset.callact) return send('zx:phoneCallUi', t.dataset.callact);
+    if (t.dataset.like) return send('zx:phoneFeedUi', 'like', +t.dataset.like);
+    if (t.dataset.pdel) return send('zx:phoneFeedUi', 'delete', +t.dataset.pdel);
+  });
+  $('dialGo').onclick = () => { if (dialed.length === 6) send('zx:phoneCallUi', 'dial', fmtDial(dialed)); else toast('Telefon', 'Numărul are 6 cifre.'); };
+
+  // ===== Feed =====
+  const ago = t => { const s = Math.max(0, Math.floor(Date.now() / 1000 - t)); return s < 60 ? 'acum' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' z'; };
+  function renderFeed() {
+    const f = D.feed || [];
+    $('feedList').innerHTML = f.length ? f.map(p => `<div class="post"><div class="h"><b>${esc(p.name)}</b><span>${ago(p.time)}</span></div><div class="t">${esc(p.text)}</div>
+      <div class="a"><span class="${p.liked ? 'on' : ''}" data-like="${p.id}">${p.liked ? '♥' : '♡'} ${p.likes}</span>${p.mine ? `<span data-pdel="${p.id}">Șterge</span>` : ''}</div></div>`).join('')
+      : '<div class="empty">Nicio postare încă. Fii primul!</div>';
+  }
+  $('feedGo').onclick = () => { const t = $('feedText').value.trim(); if (!t) return; send('zx:phoneFeedUi', 'post', t); $('feedText').value = ''; };
+  let csAll = false;
+  const csMode = on => { csAll = on; $('csAll').style.outline = on ? '2px solid #00c2ff' : ''; $('csAmt').placeholder = on ? 'Toată suma' : 'Suma'; if (on) $('csAmt').value = ''; };
+  $('csAll').onclick = () => csMode(!csAll);
+  $('csAmt').oninput = () => { if ($('csAmt').value && csAll) csMode(false); };
+  const csSend = kind => { const v = csAll ? 'all' : $('csAmt').value; if (!v) return $('csAmt').focus(); send('zx:phoneCashUi', kind, v); $('csAmt').value = ''; csMode(false); };
+  $('csIn').onclick = () => csSend('in');
+  $('csOut').onclick = () => csSend('out');
+  $('trGo').onclick = () => { send('zx:phoneTransferUi', $('trNum').value, $('trAmt').value); $('trAmt').value = ''; };
+
+  // ===== Facțiune =====
+  let facTab = 'home', facAct = null, facVals = {}, facQ = '', facInvite = false, facLeave = false, facKick = null;
+  const facSend = (a, o, close) => send('zx:phoneFac', a, JSON.stringify(o || {}), close ? '1' : '0');
+  const stars = n => '★'.repeat(n);
+  function facPlayers(filter) {
+    const q = facQ.toLowerCase();
+    return (D.fac.players || []).filter(p => (!filter || filter(p)) && (!q || p.name.toLowerCase().includes(q) || String(p.id) === q));
+  }
+  function playerPicker(key, filter) {
+    let h = `<div class="search" style="margin:0 0 8px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200"/></svg><input id="facSearch" maxlength="20" placeholder="Caută jucător (nume sau ID)" value="${esc(facQ)}"></div>`;
+    const pl = facPlayers(filter);
+    h += pl.length ? pl.slice(0, 25).map(p => `<div class="item ${+facVals[key] === p.id ? 'fsel' : ''}" data-facpick="${p.id}" data-fackey="${key}"><div class="av">${esc((p.name[0] || '#').toUpperCase())}</div><div style="flex:1"><div class="n">${esc(p.name)}</div><div class="s">ID ${p.id}${p.fac ? ' · ' + esc(p.fac) : ''}</div></div>${+facVals[key] === p.id ? '<span class="pill g">ALES</span>' : ''}</div>`).join('')
+      : '<div class="empty" style="margin-top:10px">Niciun jucător găsit.</div>';
+    return h;
+  }
+  function renderFac() {
+    const F = D.fac, body = $('facBody');
+    $('facCompose').style.display = 'none';
+    if (!F) { $('facTabs').innerHTML = ''; body.innerHTML = '<div class="empty">Se încarcă…</div>'; return; }
+    if (!F.member) {
+      $('facTitle').textContent = 'Facțiuni'; $('facPill').textContent = 'fără facțiune'; $('facTabs').innerHTML = '';
+      body.innerHTML = '<div class="hitnote" style="margin:0 2px 10px">Nu ești într-o facțiune. Mergi la sediul uneia și cere-i liderului o invitație. Apasă pe o facțiune ca să pornești GPS-ul spre sediu.</div>' +
+        F.list.map(f => `<div class="item" data-facgps="${esc(f.code)}"><div class="av" style="background:${f.color}">${esc(f.name[0])}</div><div style="flex:1"><div class="n">${esc(f.name)}</div><div class="s">${esc(f.city)} · ${f.legal ? 'legală' : 'ilegală'}</div></div><span style="color:#4aa3ff">➤</span></div>`).join('');
+      return;
+    }
+    $('v-fac').style.setProperty('--fc', F.color);
+    $('facTitle').textContent = F.name; $('facPill').textContent = F.short;
+    const tabs = [['home', 'Acasă']];
+    if (F.actions.length) tabs.push(['act', 'Acțiuni']);
+    if (['police', 'medic', 'taxi'].includes(F.type)) tabs.push(['calls', 'Apeluri' + (F.calls.length ? ' (' + F.calls.length + ')' : '')]);
+    if (F.type === 'police' || F.type === 'judge') tabs.push(['wanted', 'Căutați']);
+    tabs.push(['mem', 'Membri'], ['chat', 'Chat']);
+    if (!tabs.find(t => t[0] === facTab)) facTab = 'home';
+    $('facTabs').innerHTML = tabs.map(t => `<div class="${t[0] === facTab ? 'on' : ''}" data-factab="${t[0]}">${t[1]}</div>`).join('');
+    let h = '';
+    if (facTab === 'home') {
+      const on = F.members.filter(m => m.online).length;
+      h += `<div class="fhead" style="margin:0 0 10px"><div class="l">${esc(F.city.toUpperCase())}</div><div class="v">${esc(F.rankName)}</div><div class="s">Rang ${F.rank}/6 · ${F.duty ? 'în tură' : 'în afara turei'}</div>
+        <div class="fstat"><div>Salariu<b>${F.salary ? money(F.salary) : '-'}</b></div><div>La fiecare<b>${F.payEvery} min</b></div><div>Online<b>${on}/${F.members.length}</b></div></div></div>`;
+      if (F.cityInfo) h += `<div class="rows" style="padding:0 4px 6px"><div><span>Bugetul orașului</span><span>${money(F.cityInfo.amount)}</span></div><div><span>Impozit / asigurare</span><span>${F.cityInfo.tax}% / ${F.cityInfo.ins}%</span></div><div><span>Primar</span><span>${esc(F.cityInfo.mayor)}</span></div></div>`;
+      h += '<div class="fgrid" style="margin:0 0 10px">' +
+        `<div class="fbtn ${F.duty ? 'on' : ''}" data-facdo="duty"><i>🕘</i>${F.duty ? 'Ieși din tură' : 'Intră în tură'}</div>` +
+        `<div class="fbtn" data-facdo="fveh"><i>🚓</i>Vehicul de serviciu</div>` +
+        `<div class="fbtn" data-facdo="gpsHq" data-close="1"><i>📍</i>GPS spre sediu</div>` +
+        (F.leader ? `<div class="fbtn" data-facdo="garage" data-close="1"><i>🎨</i>Garajul facțiunii</div>` : '') +
+        (F.type === 'hitman' ? `<div class="fbtn" data-app="hit"><i>🎯</i>Contracte (Dark Web)</div>` : '') +
+        `<div class="fbtn" data-factab="chat"><i>💬</i>Chatul facțiunii</div>` +
+        '</div><div class="hitnote" style="margin:0 2px 10px">Tura și vehiculul se iau de la sediu. Restul merge de oriunde.</div>';
+      if (F.rank < 6) h += `<div class="fgrid" style="margin:0"><div class="fbtn danger" data-facdo="leave" style="grid-column:1/3">${facLeave ? 'Apasă încă o dată ca să pleci' : 'Părăsește facțiunea'}</div></div>`;
+    }
+    if (facTab === 'act') {
+      const a = F.actions.find(x => x.id === facAct);
+      if (!a) {
+        h += F.actions.map(x => `<div class="item" data-facact="${x.id}"><div class="av" style="background:#222a3d">${x.icon}</div><div style="flex:1"><div class="n">${esc(x.label)}</div><div class="s">${x.fields.length ? x.fields.map(f => f.label).join(' · ') : 'o apăsare'}</div></div><span style="color:#8a93a8">›</span></div>`).join('');
+        h += '<div class="hitnote" style="margin:6px 2px">Cele mai multe acțiuni merg doar în tură. Unele (cătușe, arest, tratament) cer să fii lângă jucător.</div>';
+      } else {
+        h += `<div class="back" data-facact="" style="margin:0 2px 8px">‹ Acțiuni</div><div class="n" style="font-size:18px;font-weight:800;margin:0 2px">${a.icon} ${esc(a.label)}</div>`;
+        a.fields.forEach(f => {
+          h += `<div class="flabel">${esc(f.label.toUpperCase())}</div>`;
+          if (f.t === 'player') h += playerPicker(f.k);
+          else if (f.t === 'choice') h += '<div class="chips">' + f.opts.map(o => `<div class="${facVals[f.k] === o[0] ? 'on' : ''}" data-facchip="${esc(o[0])}" data-fackey="${f.k}">${esc(o[1])}</div>`).join('') + '</div>';
+          else h += `<input class="finput" data-facin="${f.k}" ${f.t === 'number' ? 'type="number" min="0"' : 'maxlength="120"'} placeholder="${esc(f.ph || '')}" value="${esc(facVals[f.k] || '')}">`;
+        });
+        h += `<button class="btn" style="width:100%;margin-top:14px;background:var(--fc);color:#07101f" data-facgo="${a.id}">${a.fields.length ? 'Trimite' : 'Fă acum'}</button>`;
+      }
+    }
+    if (facTab === 'calls') {
+      h += F.calls.length ? F.calls.map(c => `<div class="item"><div class="av" style="background:#3b1018">📞</div><div style="flex:1"><div class="n">#${c.id} ${esc(c.name)}</div><div class="s">${esc(c.zone)} · ${c.mins} min · ${esc(c.text)}</div></div><span class="pill g" data-facacc="${c.id}" style="cursor:pointer">PREIA</span></div>`).join('')
+        : '<div class="empty">Nu sunt apeluri active.</div>';
+      h += '<div class="hitnote" style="margin:8px 2px">Preiei un apel doar în tură. GPS-ul pornește spre jucător.</div>';
+    }
+    if (facTab === 'wanted') {
+      h += F.wanted.length ? F.wanted.map(w => `<div class="item" ${F.type === 'police' ? `data-facwant="${w.id}"` : ''}><div class="av" style="background:#3b1018">🚨</div><div style="flex:1"><div class="n">${esc(w.name)} <span style="color:#ffc83d">${stars(w.stars)}</span></div><div class="s">ID ${w.id} · ${esc(w.zone)}</div></div>${F.type === 'police' ? '<span style="color:#4aa3ff">➤</span>' : ''}</div>`).join('')
+        : '<div class="empty">Nimeni nu e căutat acum.</div>';
+    }
+    if (facTab === 'mem') {
+      if (F.leader) {
+        h += `<div class="fgrid" style="margin:0 0 8px"><div class="fbtn" data-facinv style="grid-column:1/3"><i>➕</i>${facInvite ? 'Închide lista' : 'Invită un jucător'}</div></div>`;
+        if (facInvite) h += playerPicker('invite', p => !p.fac) + (facVals.invite ? `<button class="btn" style="width:100%;margin:4px 0 12px;background:var(--fc);color:#07101f" data-facdo="invite">Trimite invitația</button>` : '');
+      }
+      h += F.members.map(m => {
+        const ctl = F.leader && !m.me && m.rank < F.rank ? `<div class="mctl">${m.online ? `<span data-facrank="up" data-id="${m.id}" title="Crește rangul">▲</span><span data-facrank="down" data-id="${m.id}" title="Scade rangul">▼</span>` : ''}<span class="x" data-fackick="${m.id}" data-name="${esc(m.name)}" title="Dă afară">✕</span></div>` : '';
+        return `<div class="item" style="${m.online ? '' : 'opacity:.55'}"><div class="av" style="background:${m.online ? 'var(--fc)' : '#2a3146'};color:#07101f">${m.rank}</div><div style="flex:1;min-width:0"><div class="n">${esc(m.name)}${m.me ? ' (tu)' : ''}</div><div class="s">${esc(F.ranks[m.rank - 1] || '')} · ${m.online ? (m.duty ? 'în tură' : 'online') : 'offline'}</div></div>${ctl}</div>`;
+      }).join('');
+    }
+    if (facTab === 'chat') {
+      $('facCompose').style.display = 'flex';
+      h += F.chat.length ? '<div class="fchat">' + F.chat.map(c => `<div class="m ${c.name === (F.members.find(m => m.me) || {}).name ? 'me' : ''}"><b>${esc(c.rank)} ${esc(c.name)} · ${ago(c.time)}</b>${esc(c.text)}</div>`).join('') + '</div>'
+        : '<div class="empty">Niciun mesaj de la ultima repornire.</div>';
+    }
+    body.innerHTML = h;
+    if (facTab === 'chat') setTimeout(() => body.scrollTop = 1e9, 20);
+    const si = $('facSearch');
+    if (si) si.oninput = () => { facQ = si.value; const pos = si.selectionStart; renderFac(); const n = $('facSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+    body.querySelectorAll('[data-facin]').forEach(i => i.oninput = () => facVals[i.dataset.facin] = i.value);
+  }
+  document.addEventListener('click', e => {
+    if (current !== 'fac') return;
+    const t = e.target.closest('[data-factab],[data-facdo],[data-facact],[data-facpick],[data-facchip],[data-facgo],[data-facacc],[data-facwant],[data-facinv],[data-facrank],[data-fackick],[data-facgps]');
+    if (!t) return;
+    const d = t.dataset;
+    if (d.factab) { facTab = d.factab; facAct = null; facLeave = false; facQ = ''; return renderFac(); }
+    if (d.facgps) { facSend('gpsHq', { code: d.facgps }, true); return; }
+    if (d.facact !== undefined) { facAct = d.facact || null; facVals = {}; facQ = ''; return renderFac(); }
+    if (d.facpick) { facVals[d.fackey] = +d.facpick; return renderFac(); }
+    if (d.facchip !== undefined) { facVals[d.fackey] = d.facchip; return renderFac(); }
+    if (d.facinv !== undefined) { facInvite = !facInvite; facQ = ''; delete facVals.invite; return renderFac(); }
+    if (d.facgo) {
+      const a = D.fac.actions.find(x => x.id === d.facgo);
+      facSend('run', Object.assign({ id: d.facgo }, facVals), a && a.close);
+      if (a && a.fields.length) toast(D.fac.short, 'Trimis…');
+      return;
+    }
+    if (d.facacc) return facSend('accept', { id: +d.facacc });
+    if (d.facwant) return facSend('gpsWanted', { id: +d.facwant }, true);
+    if (d.facrank) return facSend('rank', { id: +d.id, dir: d.facrank });
+    if (d.fackick !== undefined) {
+      if (facKick !== d.name) { facKick = d.name; toast(D.fac.short, 'Apasă încă o dată pe ✕ ca să-l dai afară pe ' + d.name + '.'); return; }
+      facKick = null; return facSend('kick', { id: +d.fackick, name: d.name });
+    }
+    if (d.facdo) {
+      if (d.facdo === 'leave') { if (!facLeave) { facLeave = true; return renderFac(); } facLeave = false; return facSend('leave'); }
+      if (d.facdo === 'invite') { facSend('invite', { id: facVals.invite }); facInvite = false; delete facVals.invite; return; }
+      return facSend(d.facdo, {}, d.close === '1');
+    }
+  });
+  const facChat = () => { const t = $('facText').value.trim(); if (!t) return; facSend('chat', { text: t }); $('facText').value = ''; };
+  $('facSend').onclick = facChat;
+  $('facText').addEventListener('keydown', e => { if (e.key === 'Enter') facChat(); });
+
+  // ===== Dark Web =====
+  let hitTab = null, hitPick = null, hitAmt = 10000, hitQ = '';
+  function renderHit() {
+    const H = D.hit;
+    if (!H) { $('hitTabs').innerHTML = ''; $('hitBody').innerHTML = '<div class="empty">Rețeaua nu răspunde acum.</div>'; return; }
+    const tabs = H.hitman ? [['jobs', 'Contracte'], ['new', 'Pune contract'], ['mine', 'Ale mele']] : [['new', 'Pune contract'], ['mine', 'Ale mele']];
+    if (!hitTab || !tabs.find(t => t[0] === hitTab)) hitTab = tabs[0][0];
+    $('hitTabs').innerHTML = tabs.map(t => `<div class="${t[0] === hitTab ? 'on' : ''}" data-hittab="${t[0]}">${t[1]}</div>`).join('');
+    let h = '';
+    if (hitTab === 'jobs') {
+      if (H.current) {
+        const c = H.current;
+        h += `<div class="hitcard" style="margin:0 0 10px"><div class="l">CONTRACTUL TĂU</div><div class="v">${esc(c.name)}</div><div class="s">Primești ${money(c.pay)} · ${c.online ? 'ținta e online' : 'ținta e offline'}</div>
+          <div class="row2"><button class="btn" data-hitact="locate">Localizează</button><button class="btn red" data-hitact="drop">Renunță</button></div></div>`;
+      }
+      h += `<div class="item" data-hitact="disguise"><div class="av" style="background:#222a3d">🎭</div><div style="flex:1"><div class="n">Deghizare</div><div class="s">${H.duty ? 'Ascunde-ți numele' : 'Doar în tură (/duty)'}</div></div><span class="pill ${H.disguised ? 'g' : ''}">${H.disguised ? 'DA' : 'NU'}</span></div>`;
+      const free = H.contracts.filter(c => !c.mineTaken);
+      h += free.length ? free.map(c => `<div class="item" ${c.taken || H.current ? '' : `data-hittake="${c.id}"`} style="${c.taken ? 'opacity:.5' : ''}"><div class="av" style="background:#3b1018">🎯</div><div style="flex:1"><div class="n">${esc(c.name)}</div><div class="s">#${c.id} · expiră în ${c.left}h · ${c.online ? 'online' : 'offline'}</div></div><span class="pill ${c.taken ? '' : 'g'}">${c.taken ? 'LUAT' : money(c.pay)}</span></div>`).join('')
+        : '<div class="empty">Nu sunt contracte acum.</div>';
+      if (H.current && free.some(c => !c.taken)) h += '<div class="hitnote">Termină sau renunță la contractul tău ca să iei altul.</div>';
+    }
+    if (hitTab === 'new') {
+      const q = hitQ.toLowerCase();
+      const pl = H.players.filter(p => !q || p.name.toLowerCase().includes(q) || String(p.id) === q);
+      h += `<div class="search" style="margin:0 0 8px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200"/></svg><input id="hitSearch" maxlength="20" placeholder="Caută jucător (nume sau ID)" value="${esc(hitQ)}"></div>`;
+      h += pl.length ? pl.slice(0, 30).map(p => `<div class="item ${hitPick === p.id ? 'sel' : ''}" data-hitpick="${p.id}"><div class="av">${esc((p.name[0] || '#').toUpperCase())}</div><div style="flex:1"><div class="n">${esc(p.name)}</div><div class="s">ID ${p.id}</div></div>${hitPick === p.id ? '<span class="pill r">ȚINTA</span>' : ''}</div>`).join('')
+        : '<div class="empty" style="margin-top:14px">Niciun jucător găsit.</div>';
+      const amts = [H.min, 10000, 25000, 50000, 100000].filter((v, i, a) => a.indexOf(v) === i);
+      h += `<div class="amt" style="margin:10px 0 8px">${amts.map(v => `<div class="${hitAmt === v ? 'on' : ''}" data-hitamt="${v}">${v >= 1000 ? (v / 1000) + 'k' : v}</div>`).join('')}</div>
+        <div class="hitform" style="margin:0"><input id="hitAmount" type="number" min="${H.min}" max="${H.max}" value="${hitAmt}">
+        <button class="btn red" data-hitact="place" ${hitPick ? '' : 'disabled style="opacity:.5"'}>${hitPick ? 'Trimite contractul · ' + money(hitAmt) : 'Alege o țintă din listă'}</button></div>
+        <div class="hitnote" style="margin:8px 2px">Banii se iau cash acum. Ținta nu află cine a pus contractul. Asasinul primește ${Math.round((1 - H.cut) * 100)}%. Dacă nu-l ia nimeni, îl poți anula din „Ale mele” (primești ${Math.round(H.refund * 100)}% înapoi).</div>`;
+    }
+    if (hitTab === 'mine') {
+      h += H.mine.length ? H.mine.map(c => `<div class="item"><div class="av" style="background:#3b1018">🎯</div><div style="flex:1"><div class="n">${esc(c.name)}</div><div class="s">#${c.id} · ${money(c.amount)} · expiră în ${c.left}h</div></div>${c.taken ? '<span class="pill g">LUAT DE UN ASASIN</span>' : `<span class="pill r" data-hitcancel="${c.id}" style="cursor:pointer">ANULEAZĂ</span>`}</div>`).join('')
+        : '<div class="empty">Nu ai pus niciun contract.</div>';
+    }
+    $('hitBody').innerHTML = h;
+    const si = $('hitSearch');
+    if (si) si.oninput = () => { hitQ = si.value; const pos = si.selectionStart; renderHit(); const n = $('hitSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+    const ai = $('hitAmount');
+    if (ai) ai.oninput = () => { hitAmt = Math.floor(+ai.value || 0); const b = document.querySelector('[data-hitact="place"]'); if (b && hitPick) b.textContent = 'Trimite contractul · ' + money(hitAmt); document.querySelectorAll('[data-hitamt]').forEach(x => x.classList.toggle('on', +x.dataset.hitamt === hitAmt)); };
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-hittab],[data-hitpick],[data-hitamt],[data-hitact],[data-hittake],[data-hitcancel]');
+    if (!t || current !== 'hit') return;
+    if (t.dataset.hittab) { hitTab = t.dataset.hittab; return renderHit(); }
+    if (t.dataset.hitpick) { hitPick = +t.dataset.hitpick; return renderHit(); }
+    if (t.dataset.hitamt) { hitAmt = +t.dataset.hitamt; return renderHit(); }
+    if (t.dataset.hittake) return send('zx:phoneHit', 'take', +t.dataset.hittake);
+    if (t.dataset.hitcancel) return send('zx:phoneHit', 'cancel', +t.dataset.hitcancel);
+    const a = t.dataset.hitact;
+    if (a === 'place') { if (!hitPick) return; send('zx:phoneHit', 'place', hitPick, hitAmt); hitPick = null; return; }
+    if (a) send('zx:phoneHit', a);
+  });
+
+  // clickuri
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-app],[data-back],[data-to],[data-thread],[data-gps],[data-gpscat],[data-del],[data-car],[data-veh]');
+    if (!t) return;
+    if (t.dataset.car) { carNr = +t.dataset.car; return show('car'); }
+    if (t.dataset.veh) {
+      send('zx:phoneVeh', carNr, t.dataset.veh); return;
+    }
+    if (t.dataset.del) { e.stopPropagation(); send('zx:phoneDelContact', t.dataset.del); return; }
+    if (t.dataset.app) return show(t.dataset.app, t.closest('.app,.wid > div'));
+    if (t.hasAttribute('data-back')) return show(null);
+    if (t.dataset.to) return show(t.dataset.to);
+    if (t.dataset.thread) { threadWith = t.dataset.thread; return show('thread'); }
+    if (t.dataset.gpscat) return openGpsCat(t.dataset.gpscat);
+    if (t.dataset.gps) { const p = D.places[+t.dataset.gps]; gpsRecent = [p.name, ...gpsRecent.filter(n => n !== p.name)].slice(0, 3); send('zx:phoneGps', p.name, p.x, p.y, p.z); show(null); }
+  });
+  $('lock').onclick = e => {
+    const q = e.target.closest('[data-lq]'); if (q) { setLock(false); return show(q.dataset.lq); }
+    const n = e.target.closest('[data-note]');
+    setLock(false);
+    if (n) { threadWith = n.dataset.note; show('thread'); }
+  };
+  document.addEventListener('keydown', e => { if (locked() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setLock(false); } });
+  $('walls').onclick = e => { const w = e.target.closest('[data-wall]'); if (w) { SET.wall = w.dataset.wall; saveSet(); } };
+  $('swLock').onclick = () => { SET.lock = !SET.lock; saveSet(); };
+  $('auctList').addEventListener('click', e => { const b = e.target.closest('[data-bid]'); if (b) send('zx:phoneBid', +b.dataset.bid, +$('bid' + b.dataset.bid).value || 0); });
+  $('v-serv').addEventListener('click', e => {
+    const b = e.target.closest('[data-cmd]'); if (!b) return;
+    const i = $('v-serv').querySelector(`[data-in="${b.dataset.cmd}"]`), t = i.value.trim();
+    if (!t) return toast('Servicii', 'Scrie câteva cuvinte înainte să trimiți.');
+    send('zx:phoneCmd', b.dataset.cmd, t); i.value = ''; toast('Servicii', 'Cererea ta a fost trimisă.');
+  });
+  $('homebar').onclick = () => show(null);
+  $('vehSearch').addEventListener('input', () => render('garage'));
+  // click in afara telefonului = il inchide
+  document.addEventListener('mousedown', e => { if (!e.target.closest('.phone')) send('zx:phoneClose'); });
+  $('newMsg').onclick = () => show('new');
+  const fmtNum = v => { const d = String(v).replace(/\D/g, ''); return d.length === 6 ? d.slice(0, 3) + '-' + d.slice(3) : null; };
+  $('newGo').onclick = () => { const n = fmtNum($('newNumber').value); if (n) { threadWith = n; show('thread'); } else toast('Telefon', 'Numărul are forma 123-456.'); };
+  $('addContactBtn').onclick = () => show('addcontact');
+  $('cSave').onclick = () => {
+    const n = $('cName').value.trim(), num = fmtNum($('cNumber').value);
+    if (!n || !num) return toast('Contacte', 'Completează numele și un număr de forma 123-456.');
+    send('zx:phoneAddContact', n, num); $('cName').value = $('cNumber').value = ''; show('contacts');
+  };
+  $('gpsBack').onclick = () => gpsCat ? openGpsCat(null) : show(null);
+  $('gpsSearch').addEventListener('input', () => { renderGps(); $('gpsList').scrollTop = 0; });
+  $('gpsStop').onclick = () => { send('zx:phoneGpsStop'); show(null); };
+  function sendMsg() {
+    const txt = $('msgText').value.trim();
+    if (!txt || !threadWith) return;
+    send('zx:phoneSms', threadWith, txt);
+    $('msgText').value = '';
+  }
+  $('sendBtn').onclick = sendMsg;
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && current === 'thread') sendMsg();
+    const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+    if (e.key === 'Escape' || ((e.key === 'p' || e.key === 'P') && !typing)) send('zx:phoneClose');
+  });
+
+  let toastT;
+  function toast(from, text) {
+    $('toastFrom').textContent = from; $('toastText').textContent = text;
+    $('toast').classList.add('show'); clearTimeout(toastT);
+    toastT = setTimeout(() => $('toast').classList.remove('show'), 3500);
+  }
+
+  function clock() {
+    const d = new Date();
+    const t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    $('bigTime').textContent = t; lockTime();
+    $('wDay').textContent = d.toLocaleDateString('ro-RO', { weekday: 'long' }); $('wNum').textContent = d.getDate();
+    $('date').textContent = d.toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  setInterval(clock, 10000); clock();
+
+  // ===== apelate din Lua =====
+  window.phone = {
+    open(data) {
+      const was = $('phone').classList.contains('open');   // la reimprospatare nu se blocheaza din nou
+      this.setData(data);
+      if (!was) { clock(); setLock(SET.lock); $('phone').classList.add('open'); }
+    },
+    missed(from, text) { unread.push({ from, text }); badges(); if (locked()) renderNotes(); },
+    setSettings(s) { if (s) { SET.lock = s.lock !== false; if (['neon', 'aurora', 'apus', 'rosu'].includes(s.wall)) SET.wall = s.wall; } applySet(); },
+    close() { $('phone').classList.remove('open'); show(null); },
+    setData(data) {
+      D = Object.assign(D, data);
+      D.contacts = D.contacts || []; D.messages = D.messages || []; D.places = D.places || [];
+      $('carrier').textContent = D.hasSim ? 'Zenvix' : 'Fără SIM';
+      $('bars').classList.toggle('off', !D.hasSim);
+      $('nosim').style.display = D.hasSim ? 'none' : 'block';
+      document.querySelectorAll('.app').forEach(a => a.classList.toggle('locked', !D.hasSim && ['messages', 'contacts', 'call', 'feed', 'pics', 'camera'].includes(a.dataset.app)));
+      $('wBank').textContent = money(D.bank); $('wCash').textContent = money(D.cash);
+      if (current) render(current);
+    },
+    pos(x, y) {
+      gpsPos = [x, y];
+      if (current === 'gps') document.querySelectorAll('[data-dist]').forEach(e => { const p = D.places[+e.dataset.dist]; if (p) e.textContent = dist(gpsD(p)); });
+    },
+    incoming(from, text) {
+      if (current === 'thread' && threadWith === from) return;
+      this.missed(from, text); if (!locked()) toast(nameOf(from), text);
+    },
+    toast(title, text) { toast(title, text); },
+    setCall(c) {
+      const wasTalking = call && call.state === 'talking';
+      const start = wasTalking ? call.start : Date.now() / 1000;
+      call = c ? Object.assign({}, c, { start }) : null;
+      renderInCall();
+    },
+  };
+
+  window.toast = toast; window.show = show;
+  applySet();
+  addEventListener('message', e => { if (e.source === parent && Array.isArray(e.data)) { const [m, ...a] = e.data; if (m === 'focus') focus(); else if (typeof phone[m] === 'function') phone[m](...a); } });
+  const fitPhone = () => { document.body.style.zoom = Math.min(1, innerHeight / 780); }; addEventListener('resize', fitPhone); fitPhone();
+</script>
+</body>
+</html>
