@@ -1,0 +1,23 @@
+name: ZenvixUI
+on: { push: { branches: [samp-ui] } }
+permissions: { contents: write }
+jobs:
+  ui:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: CEF
+        shell: bash
+        run: |
+          V="158.0.7+g8900448+chromium-158.0.8127.108"
+          curl -sSfL -o cef.tar.bz2 "https://cef-builds.spotifycdn.com/cef_binary_$(echo $V | sed 's/+/%2B/g')_windows32_minimal.tar.bz2"
+          echo "490853c442a2008a9e88c33ea05fbfa55d716a54254f2b526e3371961b65adcb  cef.tar.bz2" | sha256sum -c
+          tar xjf cef.tar.bz2 && mv cef_binary_* cef
+      - run: cmake -S ui -B b -A Win32 -DCEF_ROOT="$PWD/cef" && cmake --build b --config Release --target ZenvixUI -- /m
+        shell: bash
+      - name: Release
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp "$(find b -name ZenvixUI.exe | head -1)" ZenvixUI.exe
+          gh release create "samp-ui-${{ github.run_number }}" ZenvixUI.exe --prerelease --title "ZenvixUI test ${{ github.run_number }}" --notes "Proba: browser in joc" --target samp-ui
