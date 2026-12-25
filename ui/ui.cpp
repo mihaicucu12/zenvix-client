@@ -22,7 +22,7 @@ struct Client : CefClient, CefRenderHandler, CefLifeSpanHandler, CefLoadHandler,
     if (t != PET_VIEW || w != S->w || h != S->h) return;
     if (WaitForSingleObject(mtx, 100) != WAIT_OBJECT_0) return; memcpy(S->px, b, (size_t)w * h * 4); ReleaseMutex(mtx); InterlockedIncrement(&S->frame); }
   void OnAfterCreated(CefRefPtr<CefBrowser> b) override { B = b; } void OnBeforeClose(CefRefPtr<CefBrowser>) override { B = nullptr; closed_ = true; }
-  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, WindowOpenDisposition, bool, const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override { return true; }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, CefLifeSpanHandler::WindowOpenDisposition, bool, const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override { return true; }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> r, bool, bool) override { return r->GetURL().ToString().rfind("file:///", 0) != 0; } // doar paginile noastre, de pe disc
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> f, int) override { if (f->IsMain()) InterlockedExchange(&S->ready, 1); }
   bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t, const CefString& m, const CefString&, int) override {
