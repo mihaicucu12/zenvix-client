@@ -9,13 +9,14 @@
 #include "include/cef_render_process_handler.h"
 #include "../shm.h"
 static ZxShm* S; static HANDLE mtx; static CefRefPtr<CefBrowser> B; static bool closed_, lost;
-static const wchar_t* SHIM = L"window.mta={triggerEvent:function(){console.log('ZX|'+JSON.stringify([].slice.call(arguments)))}};";
+static const wchar_t* SHIM = L"window.mta={triggerEvent:function(){console.log('ZX|'+(window.name||'')+'|'+JSON.stringify([].slice.call(arguments)))}};";
 struct App : CefApp, CefRenderProcessHandler {
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
-  void OnBeforeCommandLineProcessing(const CefString& t, CefRefPtr<CefCommandLine> c) override { if (t.empty()) { c->AppendSwitch("disable-gpu"); c->AppendSwitch("disable-gpu-compositing"); c->AppendSwitch("disable-extensions"); c->AppendSwitch("disable-spell-checking"); } }
+  void OnBeforeCommandLineProcessing(const CefString& t, CefRefPtr<CefCommandLine> c) override { if (t.empty()) { c->AppendSwitch("disable-gpu"); c->AppendSwitch("disable-gpu-compositing"); c->AppendSwitch("disable-extensions"); c->AppendSwitch("disable-spell-checking"); c->AppendSwitch("allow-file-access-from-files"); c->AppendSwitch("disable-background-timer-throttling"); c->AppendSwitchWithValue("disable-features", "IsolateOrigins,site-per-process,CalculateNativeWinOcclusion"); c->AppendSwitch("disable-site-isolation-trials"); c->AppendSwitchWithValue("autoplay-policy", "no-user-gesture-required"); } }
   void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> f, CefRefPtr<CefV8Context> x) override { CefRefPtr<CefV8Value> r; CefRefPtr<CefV8Exception> e; x->Eval(SHIM, "", 0, r, e); }
   IMPLEMENT_REFCOUNTING(App);
 };
+static void emit(const std::string& s) { if (s.size() >= 16384) return; for (int k = 0; k < 200 && S->outW - S->outR >= 32; k++) Sleep(2); LONG w = S->outW; if (w - S->outR < 32) { strcpy_s(S->out[w & 31], 16384, s.c_str()); InterlockedIncrement(&S->outW); } }
 struct Client : CefClient, CefRenderHandler, CefLifeSpanHandler, CefLoadHandler, CefDisplayHandler, CefRequestHandler {
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; } CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; } CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; } CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; } CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   void GetViewRect(CefRefPtr<CefBrowser>, CefRect& r) override { r = CefRect(0, 0, S->w, S->h); }
@@ -31,9 +32,9 @@ struct Client : CefClient, CefRenderHandler, CefLifeSpanHandler, CefLoadHandler,
   void OnAfterCreated(CefRefPtr<CefBrowser> b) override { B = b; } void OnBeforeClose(CefRefPtr<CefBrowser>) override { B = nullptr; closed_ = true; }
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, CefLifeSpanHandler::WindowOpenDisposition, bool, const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override { return true; }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> r, bool, bool) override { return r->GetURL().ToString().rfind("file:///", 0) != 0; } // doar paginile noastre, de pe disc
-  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> f, int) override { if (f->IsMain()) { InterlockedExchange(&S->ready, 1); lost = true; } }
+  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> f, int) override { lost = true; if (f->IsMain()) InterlockedExchange(&S->ready, 1); else { std::string n = f->GetName(); emit(n + "|[\"__ready\"]"); } }
   bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t, const CefString& m, const CefString&, int) override {
-    std::string s = m; if (s.rfind("ZX|", 0) == 0 && s.size() < 4096) { LONG w = S->outW; if (w - S->outR < 16) { strcpy_s(S->out[w & 15], 4096, s.c_str() + 3); InterlockedIncrement(&S->outW); } } return true; }
+    std::string s = m; if (s.rfind("ZX|", 0) == 0) emit(s.substr(3)); return true; }
   IMPLEMENT_REFCOUNTING(Client);
 };
 static std::wstring env(const wchar_t* n) { wchar_t b[1024]; DWORD k = GetEnvironmentVariableW(n, b, 1024); return k && k < 1024 ? std::wstring(b, k) : L""; }
@@ -43,7 +44,7 @@ static void input() {
     if (e.type <= EV_WHEEL) { CefMouseEvent m; m.x = e.x; m.y = e.y; m.modifiers = e.mods; auto b = e.w == 1 ? MBT_RIGHT : MBT_LEFT;
       if (e.type == EV_MOVE) h->SendMouseMoveEvent(m, false); else if (e.type == EV_WHEEL) h->SendMouseWheelEvent(m, 0, e.w); else { if (e.type == EV_DOWN) h->SetFocus(true); h->SendMouseClickEvent(m, b, e.type == EV_UP, e.l > 0 ? e.l : 1); } }
     else { CefKeyEvent k; k.windows_key_code = e.w; k.native_key_code = e.l; k.modifiers = e.mods; k.type = e.type == EV_KEYDOWN ? KEYEVENT_RAWKEYDOWN : e.type == EV_KEYUP ? KEYEVENT_KEYUP : KEYEVENT_CHAR; if (e.type == EV_CHAR) k.character = k.unmodified_character = (char16_t)e.w; h->SendKeyEvent(k); } }
-  while (S->jsR != S->jsW) { B->GetMainFrame()->ExecuteJavaScript(CefString(S->js[S->jsR & 15]), "", 0); InterlockedIncrement(&S->jsR); }
+  static std::string acc; for (int k = 0; S->jsR != S->jsW && k < 64; k++) { const char* c = S->js[S->jsR & 63]; bool end = c[0] == 'E'; acc += c + 1; InterlockedIncrement(&S->jsR); if (!end) continue; size_t e = acc.find('\n'); if (e != std::string::npos) { std::string id = acc.substr(0, e); CefRefPtr<CefFrame> f = id.empty() ? B->GetMainFrame() : B->GetFrameByName(id); if (f) f->ExecuteJavaScript(CefString(acc.c_str() + e + 1), "", 0); } acc.clear(); }
 }
 int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cl, int cs) {
   std::wstring cef = env(L"ZX_CEF"); if (cef.empty()) return 2; SetDllDirectoryW(cef.c_str());

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ro"><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  iframe { position: absolute; border: 0; background: transparent; color-scheme: normal; }
+  #load { position: absolute; inset: 0; z-index: 2000000000; color: #fff; font-family: "Segoe UI", Arial, sans-serif; transition: opacity .5s; overflow: hidden;
+    background: radial-gradient(90% 80% at 15% 100%, #1d1548 0, transparent 60%), radial-gradient(90% 90% at 90% 0, #06344f 0, transparent 60%), #050914; }
+  #load.off { opacity: 0; pointer-events: none; }
+  #load .grid { position: absolute; inset: -80px; background: linear-gradient(rgba(0, 194, 255, .06) 1px, transparent 1px) 0 0 / 80px 80px, linear-gradient(90deg, rgba(0, 194, 255, .06) 1px, transparent 1px) 0 0 / 80px 80px; mask: radial-gradient(closest-side, #000, transparent); -webkit-mask: radial-gradient(closest-side, #000, transparent); }
+  #load .c { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; width: 640px; }
+  #load svg { width: 128px; height: 128px; filter: drop-shadow(0 0 26px rgba(0, 194, 255, .55)); }
+  #load h1 { margin: 22px 0 6px; font-size: 74px; font-weight: 900; letter-spacing: -.02em; line-height: 1; } #load h1 i { font-style: normal; background: linear-gradient(90deg, #00c2ff, #7b5cff); -webkit-background-clip: text; color: transparent; }
+  #load .s { color: #7fe0ff; letter-spacing: .42em; font-size: 14px; font-weight: 700; margin-right: -.42em; }
+  #load .bar { margin: 46px auto 0; width: 420px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; } #load .bar b { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #00c2ff, #7b5cff); transition: width .4s; box-shadow: 0 0 14px #00c2ff; }
+  #load .t { margin-top: 16px; font-size: 15px; color: #aebbd8; min-height: 22px; }
+  #load .tip { position: absolute; left: 0; right: 0; bottom: 54px; text-align: center; font-size: 15px; color: #8fa0c4; } #load .tip b { color: #7fe0ff; }
+</style></head><body>
+<div id="load"><div class="grid"></div><div class="c">
+  <svg viewBox="0 0 100 100" fill="none"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00c2ff"/><stop offset="1" stop-color="#7b5cff"/></linearGradient></defs><path d="M50 5l39 22.500v45L50 95 11 72.500v-45z" stroke="url(#g)" stroke-width="5" stroke-linejoin="round"/><path d="M33 34h34L33 66h34" stroke="url(#g)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <h1>ZENVIX<i>.MP</i></h1><div class="s">ROLEPLAY ROMÂNIA</div><div class="bar"><b id="lb"></b></div><div class="t" id="lt">Se încarcă orașul…</div></div>
+  <div class="tip" id="tip"></div></div>
+<script>
+  const F = {}; let z = 1000, zb = 999, lp = 5;
+  const $ = i => document.getElementById(i);
+  const TIPS = ['Apasă <b>P</b> ca să deschizi telefonul.', 'Apasă <b>I</b> ca să vezi inventarul.', 'Apasă <b>M</b> pentru harta orașului.', 'Banii și locul tău se salvează singure.', 'Găsești joburile în telefon, la <b>Hărți</b>.', 'Tasta <b>2</b> pornește motorul mașinii.', 'Pune-ți centura: scrie comenzile cu <b>T</b>.'];
+  let ti = Math.floor(Math.random() * TIPS.length); const tip = () => { $('tip').innerHTML = TIPS[ti++ % TIPS.length]; }; tip(); const tt = setInterval(tip, 5000);
+  const lt = setInterval(() => { lp += (92 - lp) * .035; $('lb').style.width = lp + '%'; }, 300);
+  window.zx = {
+    load(p, t) { if (p > lp) lp = p; $('lb').style.width = lp + '%'; if (t) $('lt').textContent = t; },
+    done() { clearInterval(lt); clearInterval(tt); $('lb').style.width = '100%'; setTimeout(() => $('load').classList.add('off'), 250); setTimeout(() => $('load').remove(), 900); },
+    b(id, op, ...a) {
+      if (op === 'c') { const f = document.createElement('iframe'); f.name = id; f.id = id; const [x, y, w, h] = a; f.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${++z}`; F[id] = f; document.body.appendChild(f); return; }
+      const f = F[id]; if (!f) return;
+      if (op === 'u') f.src = 'res/' + a[0]; else if (op === 'v') f.style.visibility = 'visible'; else if (op === 'h') { f.style.visibility = 'hidden'; if (document.activeElement === f) f.blur(); }
+      else if (op === 'f') f.style.zIndex = ++z; else if (op === 'k') f.style.zIndex = --zb; else if (op === 'e') f.style.pointerEvents = 'auto'; else if (op === 'd') f.style.pointerEvents = 'none';
+      else if (op === 'x') { f.remove(); delete F[id]; } else if (op === 'o') { f.focus(); try { f.contentWindow.focus(); } catch (e) {} } else if (op === 'p') { f.style.left = a[0] + 'px'; f.style.top = a[1] + 'px'; f.style.width = a[2] + 'px'; f.style.height = a[3] + 'px'; }
+    },
+  };
+</script></body></html>
